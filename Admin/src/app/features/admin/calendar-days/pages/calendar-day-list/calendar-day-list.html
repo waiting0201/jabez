@@ -42,6 +42,18 @@
   <div class="row g-4">
     <div class="col-12 col-xl-10">
 
+      <!-- 國定假日判定說明：名稱非空＝國定假日（PublicHolidayRule），與「是否放假」勾選無關 -->
+      <div class="alert alert-warning small mb-4">
+        <div>
+          <strong>假日名稱決定是否為國定假日：</strong>
+          名稱<strong>有填任何文字</strong>（例如「春節」「彈性休假日」，打什麼都一樣）＝國定假日，當天出勤於薪資加發 1 日日薪（兩倍）；
+          名稱<strong>留空白</strong>＝不是國定假日，出勤領一般日薪（一倍），當天上班或休假依個人排班。
+          「是否放假」勾選不影響此判定。
+          <br>若某天不要給加倍工資（例如春節初四、初五），請把名稱整個刪除留空，不要改成其他文字；
+          改完後請勿再按「匯入 {{ selectedYear() }} 年」，重新匯入會整年重建、手動修改的名稱會被覆蓋。
+        </div>
+      </div>
+
       <!-- 加倍工資日（選舉投票日等）：與行事曆分開存放，年度匯入不會覆蓋 -->
       <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-transparent border-bottom flex items-center gap-2 fw-600">
