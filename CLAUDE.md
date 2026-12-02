@@ -235,7 +235,7 @@ Admin/src/app/
     │   │                       ⚠ 部門下拉的 `ngModelChange` 會清空已選人力（候選名單整組換掉），
     │   │                       但**必須擋掉「值沒真的變」的那次觸發** —— 編輯表單載入時 select 初始化也會 emit，
     │   │                       無條件清空會把回填的預定人力洗掉、且畫面上完全看不出來
-    │   ├── calendar-days/    # 行事曆管理（年度匯入＝整年 RemoveRange 重建）＋ **加倍工資日卡片**（2026-11，選舉投票日等）：獨立表 `DoublePayDay`、年度匯入不覆蓋，`GET/POST /calendar-days/double-pay`、`DELETE /calendar-days/double-pay/{id}`；**當天不改任何人日別**（照個人排班），只對有上班打卡者併入薪資「國定假日／加倍工資日」加發 1 日日薪（休假日加班不收、不可與國定假日同日）。⚠ 勿在行事曆把這種日子填名稱＝會被判成國定假日蓋過排班，見 [docs/business/payroll-formula.md §13](docs/business/payroll-formula.md)
+    │   ├── calendar-days/    # 行事曆管理（年度匯入＝整年 RemoveRange 重建；頁頂提示「名稱非空＝國定假日（出勤兩倍）、要一倍須清空名稱、改完勿重匯」，2026-12）＋ **加倍工資日卡片**（2026-11，選舉投票日等）：獨立表 `DoublePayDay`、年度匯入不覆蓋，`GET/POST /calendar-days/double-pay`、`DELETE /calendar-days/double-pay/{id}`；**當天不改任何人日別**（照個人排班），只對有上班打卡者併入薪資「國定假日／加倍工資日」加發 1 日日薪（休假日加班不收、不可與國定假日同日）。⚠ 勿在行事曆把這種日子填名稱＝會被判成國定假日蓋過排班，見 [docs/business/payroll-formula.md §13](docs/business/payroll-formula.md)
     │   ├── disaster-days/    # **颱風假管理（2026-10-23）**：清單（時段 / 給薪可直接改，過去月份跳警示）＋手動新增（多選縣市）＋影響名單＋抓取紀錄與待人工判斷項；縣市常數 `shared/utils/taiwan-counties.ts`（與後端 `Constants.TaiwanCounties` 同步），見 [docs/business/disaster-day-off.md](docs/business/disaster-day-off.md)
     │   ├── shift-schedules/  # **個人排班排例／休（四週彈性工時功能 A，2026-09 新增）**：月曆大方格頁，權限 `shift-schedule:read/write`。
     │   │                       專案**第一個 FullCalendar 使用點**（`dayGridMonth`，套件早已安裝但從未用過）——
