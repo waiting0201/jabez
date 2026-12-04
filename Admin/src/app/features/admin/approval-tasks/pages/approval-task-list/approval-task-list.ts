@@ -36,7 +36,7 @@ const DIRECTOR_SCOPE_DEPT_CODES = new Set([
  * 簽核作業頁籤；director＝總監室簽核（範圍），其狀態另由 directorStatus 決定；
  * reviewed＝已簽核（流程中）：協理以上查看「我已核准、整張單仍在簽核中」的單（範圍，狀態固定 pending）
  */
-type ApprovalTab = 'pending' | 'reviewed' | 'approved' | 'rejected' | 'returned' | 'director';
+type ApprovalTab = 'pending' | 'reviewed' | 'approved' | 'rejected' | 'returned' | 'director' | 'voided';
 
 /** 「總監室簽核」頁籤內的四種狀態 */
 type DirectorStatus = 'pending' | 'approved' | 'returned' | 'rejected';
@@ -48,7 +48,7 @@ type PaymentStatusFilter = '' | 'paid' | 'unpaid' | 'partial' | 'closed';
  * URL 還原用白名單：詳情頁「返回列表」帶回的 query params 一律經此正規化，
  * 非法值退回預設，避免手改網址把 UI 帶進不存在的頁籤 / 篩選狀態。
  */
-const APPROVAL_TABS: ApprovalTab[] = ['pending', 'reviewed', 'approved', 'rejected', 'returned', 'director'];
+const APPROVAL_TABS: ApprovalTab[] = ['pending', 'reviewed', 'approved', 'rejected', 'returned', 'director', 'voided'];
 
 /**
  * 「已簽核（流程中）」頁籤涵蓋的申請別 ＝ 業務管理選單「預審申請」到「出差預支沖銷申請」。
@@ -121,6 +121,14 @@ export class ApprovalTaskList {
   canSeeReviewedTab = computed(() => !this.auth.isSuperAdmin()
     && (this.auth.isSeniorExecutive() || DIRECTOR_SCOPE_DEPT_CODES.has(this.auth.departmentCode() ?? '')));
 
+  /**
+   * 「已作廢」tab（作廢區，2026-12）：持 approval-tasks:void 或 Superadmin 可見，列出全部作廢單。
+   * 與後端 ApprovalTaskHandler.GetAllAsync 的 voided 判定同步。
+   */
+  canSeeVoidedTab = computed(() =>
+    this.auth.isSuperAdmin() || this.auth.hasPermission('approval-tasks:void')
+  );
+
   /** 是否具備全選核准權限（待審核 tab 才啟用 UI） */
   canBatchApprove = computed(() =>
     this.auth.isSuperAdmin() || this.auth.hasPermission('approval-tasks:batch-approve')
@@ -172,6 +180,7 @@ export class ApprovalTaskList {
     const tab = this.pick('tab', APPROVAL_TABS, 'pending');
     if (tab === 'director' && !this.canSeeDirectorTab()) return 'pending';
     if (tab === 'reviewed' && !this.canSeeReviewedTab()) return 'pending';
+    if (tab === 'voided' && !this.canSeeVoidedTab()) return 'pending';
     return tab;
   }
 

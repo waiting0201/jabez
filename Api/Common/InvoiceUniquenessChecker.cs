@@ -13,7 +13,7 @@ namespace Jabez.Api.Common;
 ///   TravelWriteOffItems（出差沖銷）/ TravelPaymentRequestItems（出差請款）
 ///
 /// 【規則】
-///   · 只排除 <c>rejected</c>：草稿（draft）與退回修改中（returned）的單**仍佔號** ——
+///   · 只排除 <c>rejected</c> 與 <c>voided</c>（作廢，2026-12）：草稿（draft）與退回修改中（returned）的單**仍佔號** ——
 ///     單子還活著、之後會再送簽，提前釋放等於允許同一張發票被兩張單同時列入。
 ///   · 已拒絕的單一律不佔號，且**四張表皆然**（2026-09 修正：原本三個 Handler 各寫一份，
 ///     跨表查詢時漏加 <c>!= "rejected"</c>，被拒絕的沖銷單會永久佔住號碼、申請人無從自救）。
@@ -41,6 +41,8 @@ public static class InvoiceUniquenessChecker
     }
 
     private const string RejectedStatus = "rejected";
+    /// <summary>作廢（2026-12）同拒絕：不佔號 —— 核准後換廠商作廢重開，新單通常要沿用同一批發票。</summary>
+    private const string VoidedStatus   = ApprovalVoidRules.Status;
 
     /// <summary>單別中文名稱（錯誤訊息用）。</summary>
     private static readonly Dictionary<InvoiceSource, string> SourceLabels = new()
@@ -109,6 +111,7 @@ public static class InvoiceUniquenessChecker
         {
             var paymentRows = await WhereNormalizedContains(db.InvoiceItems.AsNoTracking(), ii => ii.InvoiceNo, key)
                 .Where(ii => ii.PaymentRequest.ApprovalStatus != RejectedStatus
+                          && ii.PaymentRequest.ApprovalStatus != VoidedStatus
                           && (excludePaymentId == null || ii.PaymentRequestId != excludePaymentId))
                 .Select(ii => new
                 {
@@ -124,6 +127,7 @@ public static class InvoiceUniquenessChecker
 
             var writeOffRows = await WhereNormalizedContains(db.WriteOffItems.AsNoTracking(), wi => wi.InvoiceNo, key)
                 .Where(wi => wi.WriteOffRecord.ApprovalStatus != RejectedStatus
+                          && wi.WriteOffRecord.ApprovalStatus != VoidedStatus
                           && (excludeWriteOffId == null || wi.WriteOffRecordId != excludeWriteOffId))
                 .Select(wi => new
                 {
@@ -139,6 +143,7 @@ public static class InvoiceUniquenessChecker
 
             var travelWriteOffRows = await WhereNormalizedContains(db.TravelWriteOffItems.AsNoTracking(), twi => twi.InvoiceNo, key)
                 .Where(twi => twi.TravelWriteOffRecord.ApprovalStatus != RejectedStatus
+                          && twi.TravelWriteOffRecord.ApprovalStatus != VoidedStatus
                            && (excludeTravelWriteOffId == null || twi.TravelWriteOffRecordId != excludeTravelWriteOffId))
                 .Select(twi => new
                 {
@@ -154,6 +159,7 @@ public static class InvoiceUniquenessChecker
 
             var travelPaymentRows = await WhereNormalizedContains(db.TravelPaymentRequestItems.AsNoTracking(), tpi => tpi.InvoiceNo, key)
                 .Where(tpi => tpi.TravelPaymentRequest.ApprovalStatus != RejectedStatus
+                          && tpi.TravelPaymentRequest.ApprovalStatus != VoidedStatus
                            && (excludeTravelPaymentId == null || tpi.TravelPaymentRequestId != excludeTravelPaymentId))
                 .Select(tpi => new
                 {

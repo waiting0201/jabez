@@ -24,7 +24,8 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
     /// 簽核作業列表的合法 status（＝ApprovalStatus 除 draft 外的四態）。未列於此者一律正規化為 pending，
     /// 避免像 2026-08 之前的 returned 一樣靜默落到 StepMatchClause 的 pending fallback、回傳不相干的待審清單。
     /// </summary>
-    private static readonly HashSet<string> ValidListStatuses = ["pending", "approved", "returned", "rejected"];
+    /// 2026-12 加 voided（作廢區）：僅持 approval-tasks:void 或 Superadmin 可查，見 GetAllAsync。
+    private static readonly HashSet<string> ValidListStatuses = ["pending", "approved", "returned", "rejected", ApprovalVoidRules.Status];
     /// <summary>「已簽核（流程中）」頁籤的職級門檻：Level ≤ 3＝協理以上（Level 數字越小層級越高）</summary>
     private const int SeniorReviewerMaxLevel = 3;
     public  static readonly HashSet<string> ValidAppTypes = ["payment_request", "leave", "leave_revocation", "travel", "overtime", "advance", "write_off", "travel_write_off", "holiday_travel", "travel_payment", "pre_review", "shift_change"];
@@ -100,6 +101,16 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
             if (callerIsSuperAdmin || (!isSenior && !isFinanceView))
                 return new ObjectResult(ApiResponse.Fail("僅協理以上或財務管理部 / 會計室可查看已簽核（流程中）清單。")) { StatusCode = 403 };
             status = "pending";
+        }
+
+        // 「已作廢」（作廢區，2026-12）：只給持 approval-tasks:void 的人與 Superadmin 查詢，列出全部作廢單；
+        // 與總監室 / 已簽核兩個範圍互斥（作廢區本身就是範圍），故強制清掉 scope。
+        if (status == ApprovalVoidRules.Status)
+        {
+            if (!callerIsSuperAdmin && !HasPermission(principal, PermissionCodes.ApprovalTasksVoid))
+                return new ObjectResult(ApiResponse.Fail("缺少所需權限：approval-tasks:void")) { StatusCode = 403 };
+            scope         = null;
+            reviewedScope = false;
         }
 
         string? paymentStatus = req.Query["paymentStatus"].ToString() is { Length: > 0 } ps2 ? ps2 : null;
@@ -272,7 +283,74 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
             .ToArrayAsync();
         task = task with { ReturnHistory = returnHistory };
 
+        // ── 作廢資訊（作廢人 / 時間 / 原因 / 作廢前狀態）──
+        if (task.Status == ApprovalVoidRules.Status)
+        {
+            var voidInfo = await db.ApprovalVoidLogs.AsNoTracking()
+                .Where(l => l.ApplicationType == task.ApplicationType && l.ApplicationId == intId)
+                .OrderByDescending(l => l.Id)
+                .Select(l => new ApprovalVoidLogDto(l.PreviousStatus, l.VoidedByName, l.VoidedAt, l.Reason))
+                .FirstOrDefaultAsync();
+            task = task with { VoidInfo = voidInfo };
+        }
+
         return new OkObjectResult(ApiResponse.Ok(task));
+    }
+
+    private static bool HasPermission(System.Security.Claims.ClaimsPrincipal? principal, string code)
+        => principal?.FindAll("permissions").Any(c => c.Value == code) == true;
+
+    /// <summary>
+    /// PATCH /approval-tasks/{applicationType}/{id}/void → 作廢申請單（2026-12）。
+    /// 權限：approval-tasks:void 或 Superadmin（不看簽核關卡 —— 作廢是例外處理，不是簽核動作）。
+    /// 作廢原因必填；能否作廢與連動處理在 <see cref="ApprovalVoidService"/>，狀態規則在 <see cref="ApprovalVoidRules"/>。
+    /// 作廢後只通知申請人（Email + LINE），不通知審核者；單子從各待審清單消失、移到「已作廢」頁籤。
+    /// </summary>
+    public async Task<IActionResult> VoidAsync(HttpRequest req, string applicationType, string id)
+    {
+        if (!ValidAppTypes.Contains(applicationType))
+            return new BadRequestObjectResult(ApiResponse.Fail($"Invalid application type '{applicationType}'."));
+        if (!int.TryParse(id, out var intId))
+            return new BadRequestObjectResult(ApiResponse.Fail("Invalid approval task ID format."));
+
+        var principal = await jwtService.ValidateRequestAsync(req);
+        if (principal is null)
+            return new UnauthorizedObjectResult(ApiResponse.Fail("Unauthorized."));
+        if (!Guid.TryParse(principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var callerId))
+            return new UnauthorizedObjectResult(ApiResponse.Fail("Invalid token claims."));
+
+        var caller = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == callerId);
+        if (caller is null)
+            return new UnauthorizedObjectResult(ApiResponse.Fail("User not found."));
+        if (!caller.IsSuperAdmin && !HasPermission(principal, PermissionCodes.ApprovalTasksVoid))
+            return new ObjectResult(ApiResponse.Fail("缺少所需權限：approval-tasks:void")) { StatusCode = 403 };
+
+        var body   = await req.ReadFromJsonAsync<VoidApprovalTaskRequest>();
+        var reason = body?.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+            return new BadRequestObjectResult(ApiResponse.Fail("請填寫作廢原因。"));
+        if (reason.Length > 500)
+            return new BadRequestObjectResult(ApiResponse.Fail("作廢原因最多 500 字。"));
+
+        var target = await ApprovalVoidService.ApplyAsync(db, shiftSchedule, scheduleProvider, applicationType, intId);
+
+        db.ApprovalVoidLogs.Add(new ApprovalVoidLog
+        {
+            ApplicationType = applicationType,
+            ApplicationId   = intId,
+            PreviousStatus  = target.PreviousStatus,
+            VoidedById      = callerId,
+            VoidedByName    = caller.Name,
+            VoidedAt        = Clock.Now,
+            Reason          = reason,
+        });
+        await db.SaveChangesAsync();
+
+        if (target.ApplicantId is Guid applicantId)
+            await notifier.NotifyApplicantAsync(applicationType, intId, applicantId, ApprovalVoidRules.Status, reason);
+
+        var task = await reader.GetApprovalTaskByIdAsync(intId, applicationType);
+        return new OkObjectResult(ApiResponse.Ok(task, "申請單已作廢。"));
     }
 
     /// <summary>

@@ -193,7 +193,7 @@ public sealed class AdvanceRequestReadService(IDbConnection db, IInstallmentRead
             FROM AdvanceRequestPreReviews l
             JOIN AdvanceRequests a ON a.Id = l.AdvanceRequestId
             WHERE l.PreReviewRequestId IN @Ids
-              AND a.ApprovalStatus <> 'rejected'
+              AND a.ApprovalStatus NOT IN ('rejected', 'voided')
               AND (@ExcludeId IS NULL OR a.Id <> @ExcludeId)
             ORDER BY a.RequestNo
             """;

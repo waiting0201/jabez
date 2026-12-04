@@ -2065,6 +2065,10 @@ this.service.submit(r.id).subscribe(updated => {
 
 ---
 
+## 11.9 作廢操作（2026-12）
+
+不可逆、需附原因的例外操作（目前為簽核詳情頁的「作廢」）一律沿用共用 `ConfirmModal`（`tone='warning'` + `reasonLabel` + `reasonRequired=true`），按鈕放頁首右側、`btn-outline-danger` + `#slash` icon；完成後以頁頂 `alert-warning` 卡呈現結果（作廢人 / 時間 / 原因）。狀態 badge 「已作廢」＝`bg-secondary-subtle text-secondary line-through`，各申請 model 的 `APPROVAL_STATUS_LABELS / CLASSES` 皆已含 `voided`，新增申請類型時須一併加上。
+
 ## 12. 檔案上傳規範
 
 ### 12.1 標準上傳區塊

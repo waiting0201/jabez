@@ -78,6 +78,15 @@ export class ApprovalTaskService {
     );
   }
 
+  /** 作廢申請單（approval-tasks:void / Superadmin）：原因必填，作廢後只通知申請人 */
+  voidTask(id: number, applicationType: string, reason: string): Observable<ApprovalTask> {
+    return this.http.patch<ApprovalTask>(
+      `${environment.apiUrl}/approval-tasks/${applicationType}/${id}/void`, {reason},
+    ).pipe(
+      switchMap(updated => this.notification.refresh().pipe(map(() => updated))),
+    );
+  }
+
   closeCase(id: number, applicationType: 'write_off' | 'travel_write_off'): Observable<ApprovalTask> {
     return this.http.patch<ApprovalTask>(
       `${environment.apiUrl}/approval-tasks/${applicationType}/${id}/close`, {},

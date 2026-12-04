@@ -12,7 +12,23 @@ import {PreReviewItem} from '../../pre-review-requests/models/pre-review-request
 import {ParticipantDate} from '../../holiday-travel-requests/models/holiday-travel-request.model';
 import {ShiftDayType} from '../../shift-schedules/models/shift-schedule.model';
 
-export type TaskStatus = 'pending' | 'approved' | 'rejected' | 'returned';
+export type TaskStatus = 'pending' | 'approved' | 'rejected' | 'returned' | 'voided';
+
+/**
+ * 作廢規則（2026-12），與後端 Common/ApprovalVoidRules.cs 同步：
+ * 財務類 pending / returned / approved 可作廢（另須未撥款等，由後端擋並回訊息）；
+ * 請假 / 銷假 / 加班 / 改班只限 pending / returned（逾時未簽）。假日執行活動不開放。
+ */
+export const VOID_FINANCE_TYPES: readonly ApplicationType[] =
+  ['payment_request', 'advance', 'travel', 'travel_payment', 'write_off', 'travel_write_off', 'pre_review'];
+export const VOID_ATTENDANCE_TYPES: readonly ApplicationType[] =
+  ['leave', 'leave_revocation', 'overtime', 'shift_change'];
+
+export function canVoidStatus(type: ApplicationType, status: string): boolean {
+  if (VOID_FINANCE_TYPES.includes(type)) return status === 'pending' || status === 'returned' || status === 'approved';
+  if (VOID_ATTENDANCE_TYPES.includes(type)) return status === 'pending' || status === 'returned';
+  return false;
+}
 
 // 直接重用請款列表的 mapping 作為單一真相來源（pending 自動顯示為「待核准」與請款列表一致）
 // 註：APPROVAL_STATUS_LABELS 多 'draft' key 不影響使用 — TaskStatus 是 ApprovalStatus 的子集
@@ -655,6 +671,16 @@ export interface ApprovalTask {
   returnHistory?: ApprovalReturnLog[];
   /** 曾被退回修改次數（僅清單端點帶回；「曾退回 N 次」徽章） */
   returnCount?: number;
+  /** 作廢資訊（僅 voided 單的單筆詳情帶回） */
+  voidInfo?: ApprovalVoidInfo;
+}
+
+/** 作廢資訊（後端 ApprovalVoidLogs）；previousStatus＝作廢前狀態（approved＝核准後作廢） */
+export interface ApprovalVoidInfo {
+  previousStatus: 'pending' | 'returned' | 'approved';
+  voidedBy: string;
+  voidedAt: string;
+  reason: string;
 }
 
 /** 退回 / 拒絕歷程一列（後端 ApprovalReturnLogs，與 approvalRecords 不同：重送時不清） */

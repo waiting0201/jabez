@@ -6,6 +6,8 @@ import {AsyncPipe, DatePipe, DecimalPipe} from '@angular/common';
 import {HttpErrorResponse} from '@angular/common/http';
 import {DomSanitizer} from '@angular/platform-browser';
 import {EMPTY, Observable, catchError, tap} from 'rxjs';
+import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
+import {ConfirmModal} from '../../../../../shared/components/confirm-modal';
 import {FilePreviewModal, PreviewFileData} from '../../../../../shared/components/file-preview-modal';
 import {PreReviewItemsReadonly} from '../../../../../shared/components/pre-review-items-readonly';
 import {LinkedPreReviews} from '../../../../../shared/components/linked-pre-reviews';
@@ -46,6 +48,7 @@ import {
   PAYMENT_TYPE_LABELS, LEAVE_TYPE_LABELS,
   InstallmentDto, InstallmentInput, UpsertInstallmentsRequest, WriteOffTaskDetailItem, HolidayAllowance,
   PAYMENT_INSTALLMENT_STATUS_LABELS, PAYMENT_INSTALLMENT_STATUS_CLASSES,
+  canVoidStatus,
 } from '../../models/approval-task.model';
 import {LeaveType, formatLeaveDuration} from '../../../leave-requests/models/leave-request.model';
 import {formatParticipantDates, formatParticipantDays} from '../../../holiday-travel-requests/models/holiday-travel-request.model';
@@ -92,6 +95,7 @@ export class ApprovalTaskReview implements OnInit {
   private fb                = inject(FormBuilder);
   private sanitizer         = inject(DomSanitizer);
   private previewLoader     = inject(FilePreviewLoader);
+  private modal             = inject(NgbModal);
 
   /**
    * 「返回列表」要帶回的清單狀態（頁籤 / 篩選 / 頁碼），由清單頁的 listQueryParams() 帶入本頁網址，
@@ -416,6 +420,57 @@ export class ApprovalTaskReview implements OnInit {
         (ev.target as HTMLInputElement).checked = !checked;
         this.errorMsg.set(err.error?.message || '更新支票支付狀態失敗。');
         this.checkPaymentSaving.set(false);
+      },
+    });
+  }
+
+  // ── 作廢（2026-12）────────────────────────────────────────────────────────
+
+  /** 持 approval-tasks:void 或 Superadmin */
+  readonly hasVoidPermission = computed(() =>
+    this.auth.isSuperAdmin() || this.auth.hasPermission('approval-tasks:void'));
+
+  /** 作廢送出中（鎖按鈕） */
+  voiding = signal(false);
+
+  /**
+   * 是否顯示「作廢」按鈕：有權限且該類型在目前狀態可作廢（規則同後端 ApprovalVoidRules）。
+   * 已撥款、底下有沖銷單等子單條件不在前端重算，按下後由後端擋並顯示原因。
+   */
+  canVoid(task: ApprovalTask): boolean {
+    return this.hasVoidPermission() && canVoidStatus(task.applicationType, task.status);
+  }
+
+  async openVoid(task: ApprovalTask) {
+    if (this.voiding()) return;
+    const ref = this.modal.open(ConfirmModal, {centered: true});
+    const ci = ref.componentInstance as ConfirmModal;
+    ci.title = '作廢申請單';
+    ci.tone = 'warning';
+    ci.message = `確定要作廢這張${this.appTypeLabel[task.applicationType]}嗎？`;
+    ci.detail = '作廢後無法恢復：單子會從簽核流程移除、改列於「已作廢」供查詢，系統只通知申請人。';
+    ci.reasonLabel = '作廢原因';
+    ci.reasonRequired = true;
+    ci.reasonPlaceholder = '例：已更換廠商，改由新單申請；逾時未簽核，經雙方確認作廢';
+    ci.confirmText = '確定作廢';
+    let reason: string;
+    try {
+      reason = ((await ref.result) as {reason: string | null}).reason?.trim() ?? '';
+    } catch {
+      return;
+    }
+    if (!reason) return;
+
+    this.errorMsg.set('');
+    this.voiding.set(true);
+    this.service.voidTask(this.taskId, this.applicationType, reason).subscribe({
+      next: () => {
+        this.voiding.set(false);
+        this.reloadTask();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.voiding.set(false);
+        this.errorMsg.set(err.error?.message || '作廢失敗。');
       },
     });
   }

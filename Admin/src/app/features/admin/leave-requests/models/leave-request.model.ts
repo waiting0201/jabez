@@ -12,7 +12,7 @@ export type LeaveType =
 /** 時間單位：小時 / 半天(4hr) / 整天(8hr) */
 export type LeaveTimeUnit = 'hour' | 'half_day' | 'day';
 
-export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned' | 'cancelled';
+export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned' | 'voided' | 'cancelled';
 
 export const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
   annual:              '年假(特休假)',
@@ -258,6 +258,7 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   pending:  '待審核',
   approved: '已核准',
   rejected: '已拒絕',
+  voided:   '已作廢',
   returned: '退回修改',
   cancelled: '已銷假',
 };
@@ -267,6 +268,7 @@ export const APPROVAL_STATUS_CLASSES: Record<ApprovalStatus, string> = {
   pending:  'bg-warning-subtle text-warning-emphasis',
   approved: 'bg-success-subtle text-success',
   rejected: 'bg-danger-subtle text-danger',
+  voided:   'bg-secondary-subtle text-secondary line-through',
   returned: 'bg-secondary-subtle text-secondary',
   cancelled: 'bg-secondary-subtle text-secondary',
 };

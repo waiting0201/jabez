@@ -28,6 +28,19 @@
       <!-- 列印：紙本流程要在待審 / 退回 / 拒絕 / 已核准各階段都印得出來，
            故一律放在頁首、不綁 task.status（簽核台上的單必為非草稿）。 -->
       <div class="flex flex-wrap gap-2">
+        <!-- 作廢（2026-12）：approval-tasks:void / Superadmin，規則見 canVoidStatus -->
+        @if (canVoid(task)) {
+          <button type="button" class="btn btn-outline-danger inline-flex items-center gap-2"
+                  [disabled]="voiding()" (click)="openVoid(task)">
+            @if (voiding()) {
+              <span class="spinner-border spinner-border-sm" role="status"></span>
+              作廢中…
+            } @else {
+              <svg class="sa-icon" style="stroke:currentColor"><use href="/assets/icons/sprite.svg#slash"></use></svg>
+              作廢
+            }
+          </button>
+        }
         @if (task.applicationType === 'payment_request' && task.paymentDetail) {
           <button type="button" class="btn btn-outline-secondary inline-flex items-center gap-2"
                   [disabled]="paymentPdfService.pdfLoading()" (click)="printPaymentPdf(task)">
@@ -126,6 +139,22 @@
         }
       </div>
     </div>
+
+    <!-- 已作廢：作廢人 / 時間 / 原因（作廢區留存查詢） -->
+    @if (task.status === 'voided') {
+      <div class="alert alert-warning flex items-start gap-2 mb-6" role="status">
+        <svg class="sa-icon mt-1" style="stroke: currentColor"><use href="/assets/icons/sprite.svg#slash"></use></svg>
+        <div>
+          <div class="fw-600">此申請單已作廢，僅供查詢</div>
+          @if (task.voidInfo; as v) {
+            <div class="small mt-1">
+              {{ v.voidedBy }} 於 {{ v.voidedAt | date:'yyyy-MM-dd HH:mm' }} 作廢（作廢前：{{ statusLabel[v.previousStatus] }}）
+            </div>
+            <div class="small mt-1">作廢原因：{{ v.reason }}</div>
+          }
+        </div>
+      </div>
+    }
 
     @if (errorMsg()) {
       <div appScrollIntoView class="alert alert-danger flex items-center gap-2 mb-6 py-2" role="alert">

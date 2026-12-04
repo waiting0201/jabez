@@ -418,6 +418,7 @@ public sealed class LeaveRevocationHandler(
             .AsNoTracking()
             .Where(d => d.LeaveRevocation!.LeaveRequestId == leave.Id
                      && d.LeaveRevocation.ApprovalStatus != "rejected"
+                     && d.LeaveRevocation.ApprovalStatus != ApprovalVoidRules.Status
                      && (excludeRevocationId == null || d.LeaveRevocationId != excludeRevocationId))
             .Select(d => d.Date)
             .ToListAsync();

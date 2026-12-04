@@ -1,5 +1,5 @@
 export type PaymentType    = 'vendor' | 'designer';
-export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned';
+export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned' | 'voided';
 
 export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
   vendor:   '協力廠商',
@@ -16,6 +16,7 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   pending:  '待核准',
   approved: '已核准',
   rejected: '已拒絕',
+  voided:   '已作廢',
   returned: '退回修改',
 };
 
@@ -24,6 +25,7 @@ export const APPROVAL_STATUS_CLASSES: Record<ApprovalStatus, string> = {
   pending:  'bg-warning-subtle text-warning-emphasis',
   approved: 'bg-success-subtle text-success',
   rejected: 'bg-danger-subtle text-danger',
+  voided:   'bg-secondary-subtle text-secondary line-through',
   returned: 'bg-secondary-subtle text-secondary',
 };
 

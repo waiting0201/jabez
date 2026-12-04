@@ -324,7 +324,7 @@ public sealed class WriteOffRequestReadService(IDbConnection db, IInstallmentRea
                    (SELECT ISNULL(SUM(wi.CheckAmount), 0) FROM WriteOffItems wi WHERE wi.WriteOffRecordId = wo.Id) AS CheckTotal,
                    {FinancePassedSql("wo")}
             FROM WriteOffRecords wo
-            WHERE wo.AdvanceRequestId IN @AdvIds AND wo.ApprovalStatus <> 'rejected'
+            WHERE wo.AdvanceRequestId IN @AdvIds AND wo.ApprovalStatus NOT IN ('rejected', 'voided')
             ORDER BY wo.AdvanceRequestId, wo.WriteOffNo, wo.Id
             """;
         var rows = (await db.QueryAsync<dynamic>(sql, new { AdvIds = advIds, FinanceStepCodes = FinanceStepCodesParam })).ToList();

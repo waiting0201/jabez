@@ -240,6 +240,7 @@ public sealed class ApprovalNotificationService(
                 "approved" => ("已核准", "已通過所有審核步驟，正式核准"),
                 "returned" => ("已退回", "已被退回，請修改後重新送出"),
                 "rejected" => ("已拒絕", "已被拒絕"),
+                "voided"   => ("已作廢", "已由管理者作廢，本單不再處理，僅留存供查詢"),
                 _          => (action, action),
             };
 
@@ -252,7 +253,8 @@ public sealed class ApprovalNotificationService(
             };
 
             var subject = $"[{tag}] 您的{label} #{applicationId} {tag}";
-            var body    = BuildApplicantEmail(applicant.Name, label, applicationId, summary, desc, reviewNote, linkUrl, linkText);
+            var body    = BuildApplicantEmail(applicant.Name, label, applicationId, summary, desc, reviewNote, linkUrl, linkText,
+                              noteLabel: action == "voided" ? "作廢原因" : "審核意見");
 
             if (emailEnabled)
                 await emailService.SendAsync(applicant.Email, subject, body);
@@ -1309,13 +1311,14 @@ public sealed class ApprovalNotificationService(
 
     private static string BuildApplicantEmail(
         string applicantName, string label, int applicationId,
-        string summary, string description, string? reviewNote, string linkUrl, string linkText)
+        string summary, string description, string? reviewNote, string linkUrl, string linkText,
+        string noteLabel = "審核意見")
     {
         var noteHtml = string.IsNullOrWhiteSpace(reviewNote)
             ? ""
             : $"""
               <tr style="background: #EDE9E1;">
-                <td style="padding: 8px 12px; color: #6E6F73;">審核意見</td>
+                <td style="padding: 8px 12px; color: #6E6F73;">{noteLabel}</td>
                 <td style="padding: 8px 12px; color: #525358;">{System.Net.WebUtility.HtmlEncode(reviewNote)}</td>
               </tr>
               """;

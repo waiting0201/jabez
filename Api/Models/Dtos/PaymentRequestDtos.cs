@@ -310,7 +310,21 @@ public sealed record ApprovalTaskDto(
     //    插在中間會讓 PaymentRequestReadService 裡 11 個 new ApprovalTaskDto(...) 的佔位 null 全部要重排。
     ShiftChangeTaskDetailDto?   ShiftChangeDetail       = null,   // 改班申請詳情
     ApprovalReturnLogDto[]?     ReturnHistory           = null,   // 退回 / 拒絕歷程（僅單筆詳情補上，舊→新）
-    int                         ReturnCount             = 0);     // 曾被退回修改次數（清單徽章用，僅列表端點補上）
+    int                         ReturnCount             = 0,      // 曾被退回修改次數（清單徽章用，僅列表端點補上）
+    ApprovalVoidLogDto?         VoidInfo                = null);  // 作廢資訊（僅 voided 單的單筆詳情補上）
+
+/// <summary>
+/// 作廢資訊（2026-12，來源 ApprovalVoidLogs）：簽核詳情頁頂端「已作廢」卡片顯示。
+/// PreviousStatus＝作廢前狀態（approved＝核准後作廢，pending / returned＝逾時未簽作廢）。
+/// </summary>
+public sealed record ApprovalVoidLogDto(
+    string   PreviousStatus,
+    string   VoidedBy,
+    DateTime VoidedAt,
+    string   Reason);
+
+/// <summary>PATCH /approval-tasks/{applicationType}/{id}/void 的請求本文：作廢原因必填（≤500 字）</summary>
+public sealed record VoidApprovalTaskRequest(string? Reason);
 
 /// <summary>
 /// 退回 / 拒絕歷程一列（簽核流程卡下方顯示）。來源為 ApprovalReturnLogs，重送時不會被清掉，

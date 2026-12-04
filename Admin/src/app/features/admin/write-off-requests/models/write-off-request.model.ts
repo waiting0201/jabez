@@ -4,13 +4,14 @@ import {InstallmentDto, PaymentInstallmentStatus, WriteOffReturnedCash, WriteOff
 
 export type {WriteOffRound};
 
-export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned';
+export type ApprovalStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'returned' | 'voided';
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   draft:    '草稿',
   pending:  '待審核',
   approved: '已核准',
   rejected: '已拒絕',
+  voided:   '已作廢',
   returned: '退回修改',
 };
 
@@ -19,6 +20,7 @@ export const APPROVAL_STATUS_CLASSES: Record<ApprovalStatus, string> = {
   pending:  'bg-warning-subtle text-warning-emphasis',
   approved: 'bg-success-subtle text-success',
   rejected: 'bg-danger-subtle text-danger',
+  voided:   'bg-secondary-subtle text-secondary line-through',
   returned: 'bg-secondary-subtle text-secondary',
 };
 
