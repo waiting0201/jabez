@@ -594,7 +594,7 @@ Api/
 │   │                                    **加班超時認定（2026-11）**：打卡時數 > 申請時數時，出缺勤報表加班結束欄標紅字「加班超時 +N 小時」，人事向主管確認後登錄
 │   │                                    認定 / 不認定（轉綠字），`PATCH /attendances/{id}/overtime-recognition`（`reports-attendance:write`，限制同出缺勤修改）；
 │   │                                    認定後結算上限＝`OvertimeSettlement.ApprovedCap`（認定時數，最高到當日上限），加班起訖再被修改即清除，見 [attendance-clock-rules.md §加班超時認定](docs/business/attendance-clock-rules.md)
-│   ├── OvertimeRequestGuard.cs        # 加班送件檢查（2026-10）：補登最多 7 天、同人同日一張、全天有薪假不可加班、每月上限 `SystemSetting.MonthlyOvertimeLimit` ＋ **每期（三個月）上限 `QuarterlyOvertimeLimit`**（2026-10-28，期別固定 11–1 / 2–4 / 5–7 / 8–10 月、自 2026-11 那一期起檢查；送簽與核准）
+│   ├── OvertimeRequestGuard.cs        # 加班送件檢查（2026-10）：補登最多 7 天、同人同日一張、例假日不可申請（2026-12 取消「全天有薪假不可加班」：上班日請全天假可申請事前 / 事後加班）、每月上限 `SystemSetting.MonthlyOvertimeLimit` ＋ **每期（三個月）上限 `QuarterlyOvertimeLimit`**（2026-10-28，期別固定 11–1 / 2–4 / 5–7 / 8–10 月、自 2026-11 那一期起檢查；送簽與核准）
 │   ├── HolidayTravelParticipantGuard.cs # 假日津貼重複給付防線（2026-10）：參與人員須在職；同人同一假日不得跨單、不得同時有已核准加班費單或有薪假
 │   ├── TurnstileVerifier.cs           # **Cloudflare Turnstile siteverify**（2026-10）：比對 success ＋ action ＋ hostname；設定 `Turnstile__SecretKey` / `Turnstile__Mode`（off 預設・log 只記錄・enforce 擋下）/ `Turnstile__AllowedHostnames`；
 │   │                                    連不到回 unavailable（打卡端 fail-open）；secret 空白強制 off；官方測試 secret 跳過 action / hostname 比對

@@ -578,7 +578,7 @@
 > 因此**加班給付（加班費 / 補休 lot / 補休餘額 / 國定假日出勤加倍工資的加班單來源）一律改依實際加班打卡結算**：
 > `OvertimeRequest.SettledHours = min(核准的申請時數, 加班結束 − 開始)`，沒打加班卡＝0；**舊單（欄位為 null）沿用申請時數**，歷史月份薪資不變。
 > 同時取消「登入自動補加班結束卡」。申請時數只是「核准的上限」，不是給付時數。
-> 送件新增檢查：補登最多 7 天內、同日只能一張、當日有全天有薪假不可申請、每月上限（`MonthlyOvertimeLimit`）。
+> 送件新增檢查：補登最多 7 天內、同日只能一張、例假日不可申請（2026-12 取消「當日有全天有薪假不可申請」）、每月上限（`MonthlyOvertimeLimit`）。
 > 完整規則見 [attendance-clock-rules.md §加班給付依實際打卡結算](attendance-clock-rules.md) 與 [payroll-formula.md](payroll-formula.md)。
 > 對 §6.3.1 的影響：來源 B（未排活動日、走加班單）的出勤日須 `ISNULL(SettledHours, EstimatedHours) > 0` 才算出勤，即**沒打加班卡就沒有加倍工資**；來源 A（打卡）不受影響。
 
