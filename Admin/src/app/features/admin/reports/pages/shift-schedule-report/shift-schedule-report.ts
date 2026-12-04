@@ -150,6 +150,14 @@ export class ShiftScheduleReport implements OnInit {
     return this.data()?.dayStats.find(s => s.day === day);
   }
 
+  /**
+   * 例假多排的天數：多出的例假由休假轉入（後端 `ShiftScheduleValidator.RequiredRestDaysFor`），
+   * 休假分母因此比基準少。標在配額欄，免得「休 5/4」看起來像分母算錯。
+   */
+  extraStatutoryOff(r: OverviewRow): number {
+    return Math.max(0, r.statutoryOffCount - r.requiredStatutoryOff);
+  }
+
   exportExcel(): void {
     const d = this.data();
     if (!d || this.exporting()) return;
@@ -164,7 +172,8 @@ export class ShiftScheduleReport implements OnInit {
         r.departmentName ?? '',
         ...r.cells.map(c => (CELL_TEXT[c.dayType] || '出') + (c.isActivityAssignee ? '*' : '')),
         `${r.statutoryOffCount}/${r.requiredStatutoryOff}`,
-        `${r.restDayCount}/${r.requiredRestDay}`,
+        `${r.restDayCount}/${r.requiredRestDay}`
+          + (this.extraStatutoryOff(r) > 0 ? `（例假多 ${this.extraStatutoryOff(r)} 天，由休假轉入）` : ''),
         r.quotaSatisfied ? '已排滿' : '尚未選滿',
       ]);
 
