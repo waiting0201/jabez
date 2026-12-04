@@ -88,6 +88,11 @@
                     <td class="text-center whitespace-nowrap small">
                       例 {{ r.statutoryOffCount }}/{{ r.requiredStatutoryOff }}
                       ・休 {{ r.restDayCount }}/{{ r.requiredRestDay }}
+                      @if (extraStatutoryOff(r) > 0) {
+                        <span class="d-block text-secondary" style="font-size: 0.75rem">
+                          例假多 {{ extraStatutoryOff(r) }} 天，由休假轉入
+                        </span>
+                      }
                       @if (!r.quotaSatisfied) {
                         <span class="d-block" style="color: var(--red)">尚未選滿</span>
                       }
