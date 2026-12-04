@@ -100,7 +100,7 @@ public sealed class OvertimeRequestHandler(
         // 超出加班上限一律於此擋下（見 GuardOvertimeHoursAsync）
         await GuardOvertimeHoursAsync(employeeId, body.OvertimeDate, projectRows.Sum(r => r.EstimatedHours));
 
-        // 送件檢查：補登期限 / 同日唯一 / 有薪全日假 / 每月上限（見 OvertimeRequestGuard）
+        // 送件檢查：補登期限 / 同日唯一 / 每月上限（見 OvertimeRequestGuard）
         await GuardSubmissionRulesAsync(employeeId, body.OvertimeDate, projectRows.Sum(r => r.EstimatedHours), excludeId: null,
             isPostHoc: OvertimeRequestKinds.Normalize(body.RequestKind) == OvertimeRequestKinds.PostHoc);
 
@@ -109,7 +109,7 @@ public sealed class OvertimeRequestHandler(
         var actualStart = requestKind == OvertimeRequestKinds.PostHoc ? body.ActualStartTime : null;
         var actualEnd   = requestKind == OvertimeRequestKinds.PostHoc ? body.ActualEndTime   : null;
         if (requestKind == OvertimeRequestKinds.PostHoc)
-            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider,
+            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider, workdaysFactory,
                 employeeId, body.OvertimeDate, actualStart, actualEnd, projectRows.Sum(r => r.EstimatedHours));
 
         // 指定審核者存在性驗證
@@ -232,7 +232,7 @@ public sealed class OvertimeRequestHandler(
             isPostHoc: item.RequestKind == OvertimeRequestKinds.PostHoc);
 
         if (item.RequestKind == OvertimeRequestKinds.PostHoc)
-            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider,
+            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider, workdaysFactory,
                 item.EmployeeId!.Value, item.OvertimeDate, item.ActualStartTime, item.ActualEndTime, item.EstimatedHours);
 
         // 日期 / 時數 / 補償方式任一可能已變動 → 舊的加班費快照必須失效，重新送簽時再算一次
@@ -313,7 +313,7 @@ public sealed class OvertimeRequestHandler(
 
         // 事後申請：草稿放了幾天後可能已超過「加班日後一個工作日」期限、或當日已被補了加班卡，送簽時再驗一次
         if (item.RequestKind == OvertimeRequestKinds.PostHoc)
-            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider,
+            await OvertimeRequestGuard.EnsurePostHocAsync(db, calendarReader, shiftSchedule, scheduleProvider, workdaysFactory,
                 item.EmployeeId!.Value, item.OvertimeDate, item.ActualStartTime, item.ActualEndTime, item.EstimatedHours);
 
         // 上線前建立的草稿 / 退回單（SettledHours 為 null）在此併入新制：它們還沒核准過、沒有任何給付歷史，
@@ -503,7 +503,7 @@ public sealed class OvertimeRequestHandler(
 
     /// <summary>
     /// GET /overtime-requests/post-hoc-context?date=yyyy-MM-dd → 事後申請資格與預填資料（表單用，僅本人）。
-    /// eligible ＝ 今天未超過「加班日後一個工作日」（deadline）∧ 當日有紀錄 ∧ 已親自打下班卡（非系統補卡）∧ 尚無加班打卡。
+    /// eligible ＝ 今天未超過「加班日後一個工作日」（deadline）∧ 當日有紀錄 ∧ 已親自打下班卡（非系統補卡；非上班日或全天請假日免）∧ 尚無加班打卡。
     /// 對象一律取 JWT sub，不接受 employeeId。regularEnd＝該日正常上班時段終點（預填「實際加班開始」用），非工作日為 null。
     /// </summary>
     public async Task<IActionResult> GetPostHocContextAsync(HttpRequest req)
@@ -514,7 +514,7 @@ public sealed class OvertimeRequestHandler(
             return new BadRequestObjectResult(ApiResponse.Fail("請提供有效的加班日期。"));
         var day = date.Date;
 
-        var (eligible, reason, record, deadline) = await OvertimeRequestGuard.EvaluatePostHocEligibilityAsync(db, calendarReader, shiftSchedule, userId, day);
+        var (eligible, reason, record, deadline) = await OvertimeRequestGuard.EvaluatePostHocEligibilityAsync(db, calendarReader, shiftSchedule, workdaysFactory, userId, day);
 
         // 非上班日 RegularWindowFor 回 null，故不必以「有無紀錄」為前提（休假日事後申請可無出缺勤紀錄）
         var dayType    = await shiftSchedule.ResolveDayTypeAsync(userId, day);
@@ -551,7 +551,7 @@ public sealed class OvertimeRequestHandler(
 
     /// <summary>
     /// 加班申請送件檢查（Create / Update / Submit 共用，2026-10 防灌工時）：
-    /// 補登期限（7 天）→ 同日唯一 → 當日有薪全日假 → 每月上限 → 每期（三個月）上限。規則細節見 <see cref="OvertimeRequestGuard"/>。
+    /// 補登期限（7 天）→ 同日唯一 → 例假日 → 每月上限 → 每期（三個月）上限。規則細節見 <see cref="OvertimeRequestGuard"/>。
     /// <paramref name="excludeId"/>＝編輯 / 送簽中的單自己（Create 為 null）。
     /// <paramref name="isPostHoc"/>＝事後申請：不套 7 天補登期限，改由 <c>EnsurePostHocAsync</c> 的「加班日後一個工作日」期限把關
     /// （春節等長假後的第一個工作日可能距加班日超過 7 天）。
@@ -560,7 +560,11 @@ public sealed class OvertimeRequestHandler(
     {
         if (!isPostHoc) OvertimeRequestGuard.EnsureBackdate(overtimeDate);
         await OvertimeRequestGuard.EnsureNoDuplicateAsync(db, ownerId, overtimeDate, excludeId);
-        await OvertimeRequestGuard.EnsureNotOnPaidFullDayLeaveAsync(db, workdaysFactory, ownerId, overtimeDate);
+        // 例假日依法嚴禁出勤，連加班申請都不給提（2026-12 補上送件端；原本只有打加班卡時擋）。
+        // 例假日只來自四週彈性工時的個人排班，切換日前不會出現。全天請假的上班日則可照常申請。
+        if (!ClockDayPolicy.AllowsOvertimeRequest(await shiftSchedule.ResolveDayTypeAsync(ownerId, overtimeDate.Date)))
+            throw AppException.BadRequest(
+                $"{overtimeDate:yyyy/MM/dd} 為您排定的例假日，依法嚴禁出勤與加班，不可申請加班。");
         await OvertimeRequestGuard.EnsureMonthlyLimitAsync(db, ownerId, overtimeDate, hours, excludeId);
         await OvertimeRequestGuard.EnsureQuarterlyLimitAsync(db, ownerId, overtimeDate, hours, excludeId);
         // 反向重複給付：同日已列為假日執行活動參與人員者不可申請加班（含補休型）

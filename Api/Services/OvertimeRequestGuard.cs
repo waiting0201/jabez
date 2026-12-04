@@ -24,15 +24,6 @@ public static class OvertimeRequestGuard
     /// </summary>
     public static readonly DateTime QuarterlyLimitEffectiveFrom = new(2026, 11, 1);
 
-    /// <summary>
-    /// 無薪假別：這些假別全日請假時不領薪，當日仍可能被要求加班，故不擋。
-    /// 其餘假別（特休 / 補休 / 公假 / 婚喪 / 產假 / 病假 / 生理假…）一律視為有薪（含半薪）而擋下 ——
-    /// 病假與生理假雖僅半薪，仍屬「有領薪的請假日」，同日再領加班費即重複給付。
-    /// 與 <c>PayrollReadService</c> 全額扣薪的假別（personal / family_care）及留職停薪（parental_leave*）對齊。
-    /// </summary>
-    public static readonly HashSet<string> UnpaidLeaveTypes =
-        ["personal", "family_care", "parental_leave", "parental_leave_daily"];
-
     /// <summary>補登期限檢查（以今天為基準，含邊界當天）。</summary>
     public static void EnsureBackdate(DateTime overtimeDate)
     {
@@ -172,12 +163,17 @@ public static class OvertimeRequestGuard
     }
 
     /// <summary>
-    /// 當日已有涵蓋全天的已核准**有薪假**時不可申請加班（同一天領薪休假又領加班費 / 補休）。
+    /// 當日是否有涵蓋全天的已核准請假（不分有薪 / 無薪假別）。
     /// 全日判定走 <see cref="LeaveDayExpander"/>（與出缺勤、銷假同一份請假日展開，已扣國定假日 / 排班休假日 / 已核准銷假日）：
-    /// 當日有「全天」段，或「上午」與「下午」兩段皆被有薪假蓋住（可分屬兩張單）。
-    /// 只請半天、或請無薪假（事假 / 家庭照顧假 / 育嬰留停）者不擋。
+    /// 當日有「全天」段，或「上午」與「下午」兩段皆被請假蓋住（可分屬兩張單）。
+    /// <para>
+    /// 2026-12：原 <c>EnsureNotOnPaidFullDayLeaveAsync</c>「全天有薪假不可申請加班」已取消 ——
+    /// 正常上班日請全天假者仍可申請加班（事前 / 事後，例假日除外，由 <see cref="ClockDayPolicy.AllowsOvertimeRequest"/> 擋）。
+    /// 不會與請假重複給付：上班日的加班結算一律扣除正常上班時段重疊（<see cref="OvertimeSettlement.RegularWindowFor"/>），
+    /// 只計下班後的時段。現供事後申請資格判定使用（全天請假者沒有下班卡可打）。
+    /// </para>
     /// </summary>
-    public static async Task EnsureNotOnPaidFullDayLeaveAsync(
+    public static async Task<bool> HasFullDayLeaveAsync(
         AppDbContext db, IEmployeeWorkdaysFactory workdaysFactory, Guid ownerId, DateTime overtimeDate)
     {
         var day = overtimeDate.Date;
@@ -185,11 +181,10 @@ public static class OvertimeRequestGuard
         var leaves = await db.LeaveRequests.AsNoTracking()
             .Where(l => l.EmployeeId == ownerId
                      && l.ApprovalStatus == "approved"
-                     && !UnpaidLeaveTypes.Contains(l.LeaveType)
                      && l.StartDate.Date <= day
                      && l.EndDate.Date >= day)
             .ToListAsync();
-        if (leaves.Count == 0) return;
+        if (leaves.Count == 0) return false;
 
         var workdays = await workdaysFactory.ForAsync(ownerId);
         bool am = false, pm = false;
@@ -209,12 +204,9 @@ public static class OvertimeRequestGuard
                     case LeaveDaySegments.Pm:   pm = true;      break;
                 }
             }
-            if (am && pm) break;
+            if (am && pm) return true;
         }
-
-        if (am && pm)
-            throw AppException.BadRequest(
-                $"{day:yyyy/MM/dd} 您已有全天的已核准請假（有薪假），該日不可申請加班。");
+        return false;
     }
 
     // ── 事後申請（RequestKind = post_hoc，2026-10）─────────────────────────────────
@@ -223,13 +215,14 @@ public static class OvertimeRequestGuard
     /// 事後申請資格判定（資料面）：須於<b>加班日後一個工作日內</b>提出（截止日＝加班日之後第一個公司工作日 23:59:59，
     /// 遇週六日 / 國定假日順延，見 <see cref="WorkCalendarHelper.NextCompanyWorkingDayAsync"/>）、當日有出缺勤紀錄、
     /// 已<b>親自</b>打下班卡（非系統補卡）、且尚無加班打卡。
-    /// <b>該員當日為非上班日（休假日 / 國定假日等，2026-11-05）不要求出缺勤紀錄與下班卡</b>：休假日加班本來就沒有上下班卡，
-    /// 原規則會把這類補申請整批擋掉；核准時若無紀錄由 <see cref="PostHocOvertimeService"/> 建立只含加班時間的紀錄（比照休假日打加班開始卡）。
+    /// <b>該員當日為非上班日（休假日 / 國定假日等，2026-11-05）或上班日但已核准全天請假（2026-12）不要求出缺勤紀錄與下班卡</b>：
+    /// 這兩種日子本來就沒有上下班卡，原規則會把這類補申請整批擋掉；核准時若無紀錄由 <see cref="PostHocOvertimeService"/> 建立只含加班時間的紀錄（比照休假日打加班開始卡）。
     /// <c>GET /overtime-requests/post-hoc-context</c> 與送件驗證共用，避免兩處漂移。回傳的 <c>Record</c> 為 AsNoTracking 快照。
     /// </summary>
     public static async Task<(bool Eligible, string? Reason, Models.Entities.AttendanceRecord? Record, DateTime? Deadline)>
         EvaluatePostHocEligibilityAsync(AppDbContext db, ICalendarDayReadService calendarReader,
-            IShiftScheduleReadService shiftSchedule, Guid ownerId, DateTime overtimeDate)
+            IShiftScheduleReadService shiftSchedule, IEmployeeWorkdaysFactory workdaysFactory,
+            Guid ownerId, DateTime overtimeDate)
     {
         var day = overtimeDate.Date;
         var today = Clock.Today;
@@ -246,7 +239,8 @@ public static class OvertimeRequestGuard
             .FirstOrDefaultAsync(a => a.UserId == ownerId && a.RecordDate == day);
 
         var isWorkDay = await shiftSchedule.ResolveDayTypeAsync(ownerId, day) == WorkDayTypes.Work;
-        if (isWorkDay)
+        // 上班日但全天請假（2026-12）：沒有上下班卡可打，比照非上班日免出缺勤紀錄與下班卡
+        if (isWorkDay && !await HasFullDayLeaveAsync(db, workdaysFactory, ownerId, day))
         {
             if (record is null || record.ClockOutTime is null)
                 return (false, $"{day:yyyy/MM/dd} 尚未打下班卡，無法申請事後加班；請改用正常申請，或下班打卡後再申請。", record, deadline);
@@ -268,10 +262,10 @@ public static class OvertimeRequestGuard
     /// </summary>
     public static async Task EnsurePostHocAsync(
         AppDbContext db, ICalendarDayReadService calendarReader, IShiftScheduleReadService shiftSchedule,
-        IWorkdayScheduleProvider scheduleProvider,
+        IWorkdayScheduleProvider scheduleProvider, IEmployeeWorkdaysFactory workdaysFactory,
         Guid ownerId, DateTime overtimeDate, DateTime? actualStart, DateTime? actualEnd, decimal projectHours)
     {
-        var (eligible, reason, _, _) = await EvaluatePostHocEligibilityAsync(db, calendarReader, shiftSchedule, ownerId, overtimeDate);
+        var (eligible, reason, _, _) = await EvaluatePostHocEligibilityAsync(db, calendarReader, shiftSchedule, workdaysFactory, ownerId, overtimeDate);
         if (!eligible) throw AppException.BadRequest(reason!);
 
         if (actualStart is null || actualEnd is null)
