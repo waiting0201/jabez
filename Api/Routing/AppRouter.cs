@@ -513,6 +513,8 @@ public sealed class AppRouter(
                                                                                                => await approvalTasks.GetByIdAsync(req, id, appType),
             ("GET",    ["approval-tasks", var id])                                             => await approvalTasks.GetByIdAsync(req, id),
             ("PATCH",  ["approval-tasks", var appType, var id, "review"])                      => await approvalTasks.ReviewAsync(req, appType, id),
+            // 作廢（2026-12）：權限 approval-tasks:void 由 Handler 內判定（Superadmin 恆可）
+            ("PATCH",  ["approval-tasks", var appType, var id, "void"])                        => await approvalTasks.VoidAsync(req, appType, id),
             ("PATCH",  ["approval-tasks", "write_off", var id, "close"])                       => await approvalTasks.CloseWriteOffAsync(req, id),
             ("PATCH",  ["approval-tasks", "travel_write_off", var id, "close"])                => await approvalTasks.CloseTravelWriteOffAsync(req, id),
 

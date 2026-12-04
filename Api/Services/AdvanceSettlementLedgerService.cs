@@ -118,7 +118,7 @@ public sealed class AdvanceSettlementLedgerService(IDbConnection db) : IAdvanceS
                         $"同仁繳回（第{(int)w.WriteOffNo}次沖銷）", (string?)w.RequestNo, (int)w.Id, ret, null));
                 }
             }
-            else if (wst != "rejected")
+            else if (wst is not ("rejected" or ApprovalVoidRules.Status))
             {
                 pendingTotal += gt;
             }
@@ -178,7 +178,7 @@ public sealed class AdvanceSettlementLedgerService(IDbConnection db) : IAdvanceS
                 approvedTotal += gt;
                 events.Add(new RawEvent((DateTime?)w.EventDate, "write_off", $"第{(int)w.WriteOffNo}次沖銷", (string?)w.RequestNo, (int)w.Id, gt, null));
             }
-            else if (wst != "rejected")
+            else if (wst is not ("rejected" or ApprovalVoidRules.Status))
             {
                 pendingTotal += gt;
             }

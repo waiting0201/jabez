@@ -326,6 +326,11 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
         // appType:   用於 "approved" 模式查詢 ApprovalRecords 時區分申請類型（字串常數，非 SQL 參數，已知安全值）
         string StepMatchClause(string alias, string userAlias, string appType)
         {
+            // 「已作廢」（作廢區，2026-12）：列出全部作廢單，不看審核者職稱 / 部門。
+            // 可見權限（approval-tasks:void 或 Superadmin）已在 ApprovalTaskHandler.GetAllAsync 擋過，且 scope 已被清掉。
+            if (statusFilter == "voided" && !filterId.HasValue)
+                return $"{alias}.ApprovalStatus = 'voided'";
+
             // 「總監室簽核」（scope=director）：與總監關卡（JobTitle.Level=1）有關的單，依 statusFilter 分四態。
             //   pending  → 維持原「總監待簽核」語意：已輪到總監關卡（綁 CurrentStepOrder）且尚未簽核
             //   其餘三態 → 只要流程中含總監關卡即可（讓檢視者看得到同一批單的最終結果）
@@ -1212,7 +1217,7 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                    (SELECT ISNULL(SUM(wi.CheckAmount), 0) FROM WriteOffItems wi WHERE wi.WriteOffRecordId = wo.Id) AS CheckTotal,
                    {WriteOffRequestReadService.FinancePassedSql("wo")}
             FROM WriteOffRecords wo
-            WHERE wo.ApprovalStatus <> 'rejected'
+            WHERE wo.ApprovalStatus NOT IN ('rejected', 'voided')
             ORDER BY wo.AdvanceRequestId, wo.WriteOffNo, wo.Id
             """;
         var rows = await db.QueryAsync<dynamic>(sql, new { FinanceStepCodes = WriteOffRequestReadService.FinanceStepCodesParam });

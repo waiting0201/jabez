@@ -55,7 +55,7 @@ public static class OvertimeRequestGuard
         var clash = await db.OvertimeRequests.AsNoTracking()
             .Where(o => o.EmployeeId == ownerId
                      && o.OvertimeDate >= day && o.OvertimeDate < nextDay
-                     && o.ApprovalStatus != "rejected"
+                     && o.ApprovalStatus != "rejected" && o.ApprovalStatus != ApprovalVoidRules.Status
                      && (excludeId == null || o.Id != excludeId))
             .Select(o => new { o.Id, o.RequestNo, o.ApprovalStatus })
             .FirstOrDefaultAsync();

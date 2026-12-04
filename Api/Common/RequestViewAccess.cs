@@ -41,6 +41,10 @@ public static class RequestViewAccess
         if (string.Equals(principal?.FindFirst("is_superadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase))
             return true;
 
+        // 持作廢權限者（2026-12）：要能作廢任何一張單，就必須看得到任何一張單（作廢區也列全部作廢單）
+        if (principal?.FindAll("permissions").Any(c => c.Value == PermissionCodes.ApprovalTasksVoid) == true)
+            return true;
+
         // approval-tasks:read 只代表「進得了簽核台」，不代表能讀全公司任何一張單（逐一試 id 即可外洩）。
         // 還須申請人部門落在呼叫者的部門可見性範圍（ProjectAccessScope）內。
         if (principal?.FindAll("permissions").Any(c => c.Value == PermissionCodes.ApprovalTasksRead) == true

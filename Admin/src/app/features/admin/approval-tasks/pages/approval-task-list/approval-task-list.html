@@ -44,6 +44,13 @@
             (click)="switchTab('rejected')">
       已拒絕
     </button>
+    @if (canSeeVoidedTab()) {
+      <button class="btn btn-sm"
+              [class]="activeTab() === 'voided' ? 'btn-primary' : 'btn-outline-secondary'"
+              (click)="switchTab('voided')">
+        已作廢
+      </button>
+    }
     @if (canSeeDirectorTab()) {
       <button class="btn btn-sm"
               [class]="activeTab() === 'director' ? 'btn-primary' : 'btn-outline-secondary'"
@@ -322,6 +329,7 @@
                         : '目前沒有您已核准、仍在簽核中的申請。')
                      : activeTab() === 'returned' ? '目前沒有退回修改中的簽核作業。'
                      : activeTab() === 'rejected' ? '目前沒有已拒絕的簽核作業。'
+                     : activeTab() === 'voided' ? '目前沒有已作廢的申請單。'
                      : submittedByFilter() ? '目前沒有此申請人的已核准簽核作業。'
                      : applicationTypeFilter() ? '目前沒有此類型的已核准簽核作業。'
                      : paymentStatus() === 'unpaid' ? '目前沒有尚未撥款的已核准簽核作業。'

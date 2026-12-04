@@ -34,6 +34,8 @@ public static class PermissionCodes
     public const string ApprovalTasksRead          = "approval-tasks:read";
     public const string ApprovalTasksWrite         = "approval-tasks:write";
     public const string ApprovalTasksBatchApprove  = "approval-tasks:batch-approve";
+    /// <summary>作廢申請單（2026-12）：財務類（未撥款）/ 請假・加班・改班（逾時未簽）作廢，見 ApprovalVoidRules</summary>
+    public const string ApprovalTasksVoid          = "approval-tasks:void";
     public const string LeaveRequestsRead      = "leave-requests:read";
     public const string LeaveRequestsWrite     = "leave-requests:write";
     public const string LeaveRequestsDelete    = "leave-requests:delete";

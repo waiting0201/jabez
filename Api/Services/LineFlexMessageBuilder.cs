@@ -41,6 +41,7 @@ public static class LineFlexMessageBuilder
             "approved" => ("已核准", SuccessGreen),
             "returned" => ("已退回", WarningBrown),
             "rejected" => ("已拒絕", DangerRed),
+            "voided"   => ("已作廢", TextSecondary),
             _          => ("審核結果", BrandGreen),
         };
 
@@ -51,7 +52,7 @@ public static class LineFlexMessageBuilder
             ("審核結果", headerText),
         };
         if (!string.IsNullOrWhiteSpace(reviewNote))
-            rows.Add(("審核意見", reviewNote));
+            rows.Add((action == "voided" ? "作廢原因" : "審核意見", reviewNote));
 
         return BuildBubble(
             altText: $"[{headerText}] 您的{label} #{applicationId}",

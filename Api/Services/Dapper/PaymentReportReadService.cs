@@ -471,7 +471,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE pr.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE pr.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId"));
@@ -498,7 +498,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE pr.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE pr.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId"));
@@ -522,7 +522,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE adv.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE adv.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId"));
@@ -549,7 +549,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE adv.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE adv.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId"));
@@ -574,7 +574,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE wo.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE wo.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "wo", "SubmittedAt", installmentsTable: null, installmentsFk: null));
@@ -600,7 +600,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE wo.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE wo.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "wo", "SubmittedAt", installmentsTable: null, installmentsFk: null));
@@ -622,7 +622,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE tpr.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE tpr.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId"));
@@ -649,7 +649,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE tpr.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE tpr.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId"));
@@ -673,7 +673,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE tr.ApprovalStatus != 'draft' AND tr.IsHolidayTravel = 0");
+        var where = new StringBuilder(" WHERE tr.ApprovalStatus NOT IN ('draft', 'voided') AND tr.IsHolidayTravel = 0");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId"));
@@ -700,7 +700,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE tr.ApprovalStatus != 'draft' AND tr.IsHolidayTravel = 0");
+        var where = new StringBuilder(" WHERE tr.ApprovalStatus NOT IN ('draft', 'voided') AND tr.IsHolidayTravel = 0");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId"));
@@ -724,7 +724,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         parameters.Add("Skip", (page - 1) * pageSize);
         parameters.Add("Take", pageSize);
 
-        var where = new StringBuilder(" WHERE two.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE two.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "two", "SubmittedAt", installmentsTable: null, installmentsFk: null));
@@ -750,7 +750,7 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         ProjectAccessScope scope, DateOnly? dateFrom, DateOnly? dateTo, string? paymentStatus)
     {
         var parameters = new DynamicParameters();
-        var where = new StringBuilder(" WHERE two.ApprovalStatus != 'draft'");
+        var where = new StringBuilder(" WHERE two.ApprovalStatus NOT IN ('draft', 'voided')");
         where.Append(BuildDeptScopeFilter(scope, parameters));
         where.Append(BuildDateAndPaymentStatus(dateFrom, dateTo, paymentStatus, parameters,
             "two", "SubmittedAt", installmentsTable: null, installmentsFk: null));
@@ -774,21 +774,21 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         return string.Join("\nUNION ALL\n", new[]
         {
             PaymentPagedCore(
-                $" WHERE pr.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId")}",
+                $" WHERE pr.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId")}",
                 PaidAtCase("pr", "PaymentRequestInstallments", "PaymentRequestId")),
             AdvancePagedCore(
-                $" WHERE adv.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId")}",
+                $" WHERE adv.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId")}",
                 PaidAtCase("adv", "AdvanceRequestInstallments", "AdvanceRequestId")),
             WriteOffPagedCore(
-                $" WHERE wo.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "wo", "SubmittedAt", null, null)}"),
+                $" WHERE wo.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "wo", "SubmittedAt", null, null)}"),
             TravelPaymentPagedCore(
-                $" WHERE tpr.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")}",
+                $" WHERE tpr.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")}",
                 PaidAtCase("tpr", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")),
             TravelPagedCore(
-                $" WHERE tr.ApprovalStatus != 'draft' AND tr.IsHolidayTravel = 0{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId")}",
+                $" WHERE tr.ApprovalStatus NOT IN ('draft', 'voided') AND tr.IsHolidayTravel = 0{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId")}",
                 PaidAtCase("tr", "TravelRequestInstallments", "TravelRequestId")),
             TravelWriteOffPagedCore(
-                $" WHERE two.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "two", "SubmittedAt", null, null)}"),
+                $" WHERE two.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "two", "SubmittedAt", null, null)}"),
         });
     }
 
@@ -798,21 +798,21 @@ public sealed class PaymentReportReadService(IDbConnection db) : IPaymentReportR
         return string.Join("\nUNION ALL\n", new[]
         {
             PaymentExportCore(
-                $" WHERE pr.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId")}",
+                $" WHERE pr.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "pr", "SubmittedAt", "PaymentRequestInstallments", "PaymentRequestId")}",
                 PaidAtCase("pr", "PaymentRequestInstallments", "PaymentRequestId")),
             AdvanceExportCore(
-                $" WHERE adv.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId")}",
+                $" WHERE adv.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "adv", "SubmittedAt", "AdvanceRequestInstallments", "AdvanceRequestId")}",
                 PaidAtCase("adv", "AdvanceRequestInstallments", "AdvanceRequestId")),
             WriteOffExportCore(
-                $" WHERE wo.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "wo", "SubmittedAt", null, null)}"),
+                $" WHERE wo.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "wo", "SubmittedAt", null, null)}"),
             TravelPaymentExportCore(
-                $" WHERE tpr.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")}",
+                $" WHERE tpr.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tpr", "SubmittedAt", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")}",
                 PaidAtCase("tpr", "TravelPaymentRequestInstallments", "TravelPaymentRequestId")),
             TravelExportCore(
-                $" WHERE tr.ApprovalStatus != 'draft' AND tr.IsHolidayTravel = 0{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId")}",
+                $" WHERE tr.ApprovalStatus NOT IN ('draft', 'voided') AND tr.IsHolidayTravel = 0{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "tr", "SubmittedAt", "TravelRequestInstallments", "TravelRequestId")}",
                 PaidAtCase("tr", "TravelRequestInstallments", "TravelRequestId")),
             TravelWriteOffExportCore(
-                $" WHERE two.ApprovalStatus != 'draft'{dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "two", "SubmittedAt", null, null)}"),
+                $" WHERE two.ApprovalStatus NOT IN ('draft', 'voided'){dept}{DateAndPaymentStatusClause(dateFrom, dateTo, paymentStatus, "two", "SubmittedAt", null, null)}"),
         });
     }
 

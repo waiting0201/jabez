@@ -73,7 +73,7 @@ public sealed class TravelWriteOffRequestHandler(
                 t.GrandTotal,
                 t.IsHolidayTravel,
                 WrittenOffTotal = db.TravelWriteOffRecords
-                    .Where(w => w.TravelRequestId == t.Id && w.ApprovalStatus != "rejected")
+                    .Where(w => w.TravelRequestId == t.Id && w.ApprovalStatus != "rejected" && w.ApprovalStatus != ApprovalVoidRules.Status)
                     .Sum(w => (decimal?)w.GrandTotal) ?? 0m,
             })
             .ToListAsync();
