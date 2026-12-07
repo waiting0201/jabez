@@ -30,7 +30,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                (SELECT COUNT(*) FROM ApprovalReturnLogs rl
                 WHERE rl.ApplicationType = 'payment_request' AND rl.ApplicationId = pr.Id
                   AND rl.Action = 'returned') AS ReturnCount,
-               ii.Id AS InvId, ii.FileName, ii.InvoiceNo, ii.Amount AS InvAmount, ii.ItemName AS InvItemName, ii.Note AS InvNote, ii.FileUrl AS InvFileUrl, ii.InvoiceDate AS InvInvoiceDate
+               ii.Id AS InvId, ii.FileName, ii.InvoiceNo, ii.Amount AS InvAmount, ii.ItemName AS InvItemName, ii.Note AS InvNote, ii.FileUrl AS InvFileUrl, ii.InvoiceDate AS InvInvoiceDate,
+               ii.BuyerTaxId AS InvBuyerTaxId, ii.NoBuyerTaxIdReason AS InvNoBuyerTaxIdReason
         FROM PaymentRequests pr
         LEFT JOIN Projects proj   ON pr.ProjectId    = proj.Id
         LEFT JOIN Users   sub     ON pr.SubmittedById = sub.Id
@@ -751,7 +752,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                    pr.VendorId, ven.Name AS VendorName, ven.TaxId AS VendorTaxId,
                    ven.ContactPerson AS VendorContactPerson, ven.Phone AS VendorPhone,
                    {VendorBankAccountExpr} AS VendorBankAccount, ven.Address AS VendorAddress,
-                   ii.Id AS InvId, ii.FileName, ii.InvoiceNo, ii.Amount AS InvAmount, ii.ItemName AS InvItemName, ii.Note AS InvNote, ii.FileUrl AS InvFileUrl, ii.InvoiceDate AS InvInvoiceDate
+                   ii.Id AS InvId, ii.FileName, ii.InvoiceNo, ii.Amount AS InvAmount, ii.ItemName AS InvItemName, ii.Note AS InvNote, ii.FileUrl AS InvFileUrl, ii.InvoiceDate AS InvInvoiceDate,
+               ii.BuyerTaxId AS InvBuyerTaxId, ii.NoBuyerTaxIdReason AS InvNoBuyerTaxIdReason
             FROM PaymentRequests pr
             LEFT JOIN Projects proj   ON pr.ProjectId    = proj.Id
             LEFT JOIN Users   sub     ON pr.SubmittedById = sub.Id
@@ -1069,7 +1071,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
             SELECT wi.Id, wi.WriteOffRecordId, wi.Category, wi.SeqNo, wi.ItemName,
                    wi.UnitPrice, wi.Quantity, wi.TotalPrice, wi.CashAmount, wi.CheckAmount,
                    wi.Note, wi.InvoiceNo, wi.FileName, wi.FileUrl, wi.SortOrder, wi.InvoiceDate,
-                   wi.CheckPaid, wi.CheckPaidAt, cpb.Name AS CheckPaidBy
+                   wi.CheckPaid, wi.CheckPaidAt, cpb.Name AS CheckPaidBy,
+                   wi.BuyerTaxId, wi.NoBuyerTaxIdReason
             FROM WriteOffItems wi
             LEFT JOIN Users cpb ON wi.CheckPaidById = cpb.Id
             ORDER BY wi.WriteOffRecordId, wi.SortOrder
@@ -1105,7 +1108,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
         const string travelWriteOffItemsSql = """
             SELECT twi.Id, twi.TravelWriteOffRecordId, twi.Category, twi.SeqNo, twi.ItemName,
                    twi.UnitPrice, twi.Quantity, twi.TotalPrice, twi.Note,
-                   twi.InvoiceNo, twi.FileName, twi.FileUrl, twi.SortOrder, twi.InvoiceDate
+                   twi.InvoiceNo, twi.FileName, twi.FileUrl, twi.SortOrder, twi.InvoiceDate,
+                   twi.BuyerTaxId, twi.NoBuyerTaxIdReason
             FROM TravelWriteOffItems twi
             ORDER BY twi.TravelWriteOffRecordId, twi.SortOrder
             """;
@@ -1117,7 +1121,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
         const string travelPaymentItemsSql = """
             SELECT tpi.Id, tpi.TravelPaymentRequestId, tpi.Category, tpi.SeqNo, tpi.ItemName,
                    tpi.UnitPrice, tpi.Quantity, tpi.TotalPrice, tpi.Note, tpi.SortOrder,
-                   tpi.InvoiceNo, tpi.FileName, tpi.FileUrl, tpi.InvoiceDate
+                   tpi.InvoiceNo, tpi.FileName, tpi.FileUrl, tpi.InvoiceDate,
+                   tpi.BuyerTaxId, tpi.NoBuyerTaxIdReason
             FROM TravelPaymentRequestItems tpi
             ORDER BY tpi.TravelPaymentRequestId, tpi.SortOrder
             """;
@@ -1522,7 +1527,9 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                     (int)row.InvId, (string)row.FileName,
                     (string)row.InvoiceNo, (decimal)row.InvAmount,
                     (string?)row.InvItemName, (string?)row.InvNote, (string?)row.InvFileUrl,
-                    (DateTime?)row.InvInvoiceDate));
+                    (DateTime?)row.InvInvoiceDate,
+                    (string?)row.InvBuyerTaxId,
+                    (string?)row.InvNoBuyerTaxIdReason));
         }
         var paymentTasks = paymentGrouped.Values.Select(x => new ApprovalTaskDto(
             (int)x.pr.Id,
@@ -1848,7 +1855,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                 (string?)wi.Note, (string?)wi.InvoiceNo,
                 (string?)wi.FileName, (string?)wi.FileUrl, (int)wi.SortOrder,
                 (DateTime?)wi.InvoiceDate,
-                (bool)wi.CheckPaid, (DateTime?)wi.CheckPaidAt, (string?)wi.CheckPaidBy));
+                (bool)wi.CheckPaid, (DateTime?)wi.CheckPaidAt, (string?)wi.CheckPaidBy,
+                (string?)wi.BuyerTaxId, (string?)wi.NoBuyerTaxIdReason));
         }
 
         WriteOffItemDto[] GetWriteOffItems(int id) =>
@@ -1938,7 +1946,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                 (decimal)twi.UnitPrice, (string)twi.Quantity, (decimal)twi.TotalPrice,
                 (string?)twi.Note, (string?)twi.InvoiceNo,
                 (string?)twi.FileName, (string?)twi.FileUrl, (int)twi.SortOrder,
-                (DateTime?)twi.InvoiceDate));
+                (DateTime?)twi.InvoiceDate,
+                (string?)twi.BuyerTaxId, (string?)twi.NoBuyerTaxIdReason));
         }
 
         TravelWriteOffItemDto[] GetTravelWriteOffItems(int id) =>
@@ -1956,7 +1965,8 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                 (decimal)tpi.UnitPrice, (string)tpi.Quantity, (decimal)tpi.TotalPrice,
                 (string?)tpi.Note, (int)tpi.SortOrder,
                 (string?)tpi.InvoiceNo, (string?)tpi.FileName, (string?)tpi.FileUrl,
-                (DateTime?)tpi.InvoiceDate));
+                (DateTime?)tpi.InvoiceDate,
+                (string?)tpi.BuyerTaxId, (string?)tpi.NoBuyerTaxIdReason));
         }
 
         TravelPaymentRequestItemDto[] GetTravelPaymentItems(int id) =>
@@ -2124,7 +2134,9 @@ public sealed class PaymentRequestReadService(IDbConnection db, IInstallmentRead
                     (string?)row.InvItemName,
                     (string?)row.InvNote,
                     (string?)row.InvFileUrl,
-                    (DateTime?)row.InvInvoiceDate));
+                    (DateTime?)row.InvInvoiceDate,
+                    (string?)row.InvBuyerTaxId,
+                    (string?)row.InvNoBuyerTaxIdReason));
         }
 
         return dict.Values.Select(x => new PaymentRequestDto(

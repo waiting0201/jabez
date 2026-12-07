@@ -343,7 +343,7 @@
                         </button>
                       }
                     </td>
-                    <td class="small font-monospace">{{ item.invoiceNo || '—' }}</td>
+                    <td class="small font-monospace">{{ item.invoiceNo || '—' }}<app-invoice-buyer-tax-id-note [taxId]="item.buyerTaxId" [reason]="item.noBuyerTaxIdReason" /></td>
                     <td class="small">{{ item.invoiceDate ? (item.invoiceDate | date:'yyyy-MM-dd') : '—' }}</td>
                     <td class="small">{{ item.category }}</td>
                     <td class="small">{{ item.itemName }}</td>

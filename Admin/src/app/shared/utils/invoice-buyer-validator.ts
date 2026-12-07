@@ -1,11 +1,16 @@
+import {AbstractControl, ValidationErrors} from '@angular/forms';
+
 /**
  * 發票買方抬頭／統編驗證（單一真相）。
  *
  * 公司只有以下 6 組合法的「抬頭 ＋ 統編」組合，發票買受人必須為其一。
  * 上傳發票經 OCR 辨識買方抬頭與統編後，於上傳當下做即時驗證，
- * 不符者在該列明細下方顯示警告（非阻擋式，仍可送出；使用者可勾「確認無誤」把警告轉為已確認樣式）。
+ * 抬頭與統編不符者在該列明細下方顯示警告（非阻擋式，仍可送出；使用者可勾「確認無誤」把警告轉為已確認樣式）。
  *
- * 未來增減公司只需維護 VALID_INVOICE_BUYERS。
+ * 未來增減公司只需維護 VALID_INVOICE_BUYERS（⚠ 後端 Api/Common/InvoiceBuyerTaxIdGuard.cs 的白名單須同步）。
+ *
+ * 另含 2026-12「有發票號碼就必須有買方統編」的**擋件**規則（檔尾 buyerTaxIdError / invoiceBuyerTaxIdValidator），
+ * 與上述 OCR 抬頭提醒分開：前者擋送出，後者只提醒。
  */
 
 export interface InvoiceBuyer {
@@ -102,16 +107,12 @@ const titleCompatible = (entryTitle: string, ocrTitle: string): boolean => {
 };
 
 /**
- * 驗證發票買方抬頭與統編是否為公司合法的 6 組之一。統編為主要錨點（8 碼數字較可靠）。
- * - 抬頭與統編「需皆讀得到」才判斷；任一缺漏（含收銀機 / 二聯式 / 手寫發票讀不全）→ ok（不警告）
- * - 買方統編與賣方統編相同 → OCR 抓錯欄位（多半是抄了「營業人蓋用統一發票專用章」），視為讀不到 → ok
- * - 統編符合某組 + 抬頭相容（含同長度僅差 1 字的 OCR 形近字誤讀）→ ok
- * - 統編符合某組但抬頭明顯為他家公司 → warn（抬頭與統編不符）
- * - 統編不在 6 組內、且格式 / 檢查碼不合，但與某組「僅差 1 碼」且抬頭相容 → ok（手寫誤讀該組）
- * - 統編不在 6 組內、且格式 / 檢查碼不合 → warn（辨識不完整，多半是手寫誤讀）
- * - 統編不在 6 組內、但格式合法 → warn（統編不正確）
+ * OCR 當下的「買方抬頭」提醒（非阻擋式，可勾「確認無誤」）。
  *
- * 所有警告訊息一律帶出「讀到的統編」，使用者才有辦法自行判斷是 OCR 抓錯欄位還是真的開錯抬頭。
+ * 2026-12 起統編本身的對錯改由表單「買方統編」欄位擋件（見檔尾 buyerTaxIdError），
+ * 此處只剩**抬頭與統編不符**一種提醒：OCR 統編（經 resolveOcrBuyerTaxId 修正手寫誤讀後）命中公司某組，
+ * 但讀到的抬頭明顯是別家公司（例：統編是雅比斯、抬頭卻是疆界）。
+ * 抬頭讀不到、統編讀不到 / 不在白名單（交給統編欄位處理）→ ok。
  *
  * @param sellerTaxId 賣方統編（OCR 一併辨識的發票專用章統編），用於交叉比對排除抓錯欄位；可不帶。
  */
@@ -120,43 +121,102 @@ export function validateInvoiceBuyer(
   buyerTaxId: string,
   sellerTaxId = '',
 ): InvoiceBuyerResult {
+  if (!normalizeTitle(buyerName)) return { level: 'ok' };
+
+  const taxId = resolveOcrBuyerTaxId(buyerName, buyerTaxId, sellerTaxId);
+  const entry = VALID_INVOICE_BUYERS.find((b) => b.taxId === taxId);
+  if (!entry || titleCompatible(entry.title, buyerName)) return { level: 'ok' };
+
+  return { level: 'warn', message: `買方抬頭「${buyerName}」與統編 ${taxId} 不符，請確認。` };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 買方統編「必填 + 白名單」擋件（2026-12）
+//
+// 明細發票號碼抽得出標準統一發票號碼（2 碼英文 + 8 碼數字）時：買方統編必填且須為 VALID_INVOICE_BUYERS 之一；
+// 發票確實未打統編者勾「無統編」並填原因。收據 / 票根 / 空白不檢查。
+// 與後端 Api/Common/InvoiceBuyerTaxIdGuard.cs 同一套規則（白名單兩處必須同步），後端為最終把關。
+// 只比對統編、不比對抬頭（抬頭仍由上方 validateInvoiceBuyer 於 OCR 當下提醒）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 「無統編」原因長度上限（與後端 / DB 一致） */
+export const NO_BUYER_TAX_ID_REASON_MAX = 200;
+
+/** 發票號碼正規化：去空白與連字號、轉大寫（同後端 InvoiceNoHelper.Normalize） */
+const normalizeInvoiceNo = (value: string | null | undefined) =>
+  (value ?? '').replace(/[\s　 \-－–—‐]/g, '').toUpperCase();
+
+/** 抽出標準統一發票號碼；抽不出（收據 / 票根 / 空白）回 null（同後端 InvoiceNoHelper.ExtractUniformInvoiceNo） */
+export function extractUniformInvoiceNo(invoiceNo: string | null | undefined): string | null {
+  const m = normalizeInvoiceNo(invoiceNo).match(/(?<![A-Z])[A-Z]{2}\d{8}(?!\d)/);
+  return m ? m[0] : null;
+}
+
+/**
+ * 依 OCR 結果決定預填的買方統編：
+ * 讀不到 / 抄到賣方統編 → 空白；命中白名單 → 原值；
+ * 檢查碼不合且與某組僅差 1 碼、抬頭相容（手寫誤讀）→ 直接帶入該組；其餘照讀到的值帶入（由擋件訊息提示修正）。
+ */
+export function resolveOcrBuyerTaxId(buyerName: string, buyerTaxId: string, sellerTaxId = ''): string {
   const taxId = normalizeTaxId(buyerTaxId);
-  const title = normalizeTitle(buyerName);
-
-  // 抬頭與統編需皆讀得到才判斷；任一缺漏 → 無從判斷，不跳警告
-  if (!taxId || !title) {
-    return { level: 'ok' };
-  }
-
-  // 買方統編 == 賣方統編 → OCR 顯然抄到發票專用章（手寫發票的買受人統編潦草時最常發生），
-  // 視同買方統編讀不到，不跳假警告
-  if (taxId === normalizeTaxId(sellerTaxId)) {
-    return { level: 'ok' };
-  }
-
-  const byTaxId = VALID_INVOICE_BUYERS.find((b) => b.taxId === taxId);
-  if (byTaxId) {
-    return titleCompatible(byTaxId.title, buyerName)
-      ? { level: 'ok' }
-      : { level: 'warn', message: `買方抬頭「${buyerName}」與統編 ${taxId} 不符，請確認。` };
-  }
-
+  if (!taxId || taxId === normalizeTaxId(sellerTaxId)) return '';
+  if (VALID_INVOICE_BUYERS.some((b) => b.taxId === taxId)) return taxId;
   if (!isValidTaxIdFormat(taxId)) {
-    // 檢查碼不合 ＝ 這串數字幾乎不可能是真實存在的統編，多半是手寫誤讀。
-    // 若與某組白名單「僅差 1 碼」且抬頭也相容，即認定為該組的誤讀，不跳假警告。
-    // 限定在「檢查碼已不合法」的前提下才容錯，真實他家公司的統編（檢查碼必合法）不受影響。
     const misread = VALID_INVOICE_BUYERS.find(
       (b) => differsByOneChar(b.taxId, taxId) && titleCompatible(b.title, buyerName),
     );
-    if (misread) {
-      return { level: 'ok' };
-    }
+    if (misread) return misread.taxId;
+  }
+  return taxId;
+}
 
-    return {
-      level: 'warn',
-      message: `買方統編「${taxId}」辨識不完整（可能為手寫誤讀），請確認。`,
-    };
+/**
+ * 買方統編擋件訊息（null ＝ 通過）。
+ * @param noTaxId 是否勾選「無統編」
+ */
+export function buyerTaxIdError(
+  invoiceNo: string | null | undefined,
+  buyerTaxId: string | null | undefined,
+  noTaxId: boolean,
+  reason: string | null | undefined,
+): string | null {
+  if (!extractUniformInvoiceNo(invoiceNo)) return null;
+
+  if (noTaxId) {
+    const r = (reason ?? '').trim();
+    if (!r) return '已勾選「無統編」，請填寫原因。';
+    if (r.length > NO_BUYER_TAX_ID_REASON_MAX) return `「無統編」原因請在 ${NO_BUYER_TAX_ID_REASON_MAX} 字以內。`;
+    return null;
   }
 
-  return { level: 'warn', message: `買方統編「${taxId}」不在公司白名單，請確認。` };
+  const taxId = normalizeTaxId(buyerTaxId ?? '');
+  if (!taxId) return '請填寫買方統編；若發票未打統編，請勾選「無統編」並填寫原因。';
+  if (!VALID_INVOICE_BUYERS.some((b) => b.taxId === taxId)) {
+    return `買方統編「${taxId}」不是公司統編，請確認發票抬頭。`;
+  }
+  return null;
+}
+
+/**
+ * 發票明細列（FormGroup）的群組驗證器：需含 invoiceNo / buyerTaxId / noBuyerTaxId / noBuyerTaxIdReason 四個 control。
+ * 錯誤 key 為 `buyerTaxId`，值為訊息字串；表單整體 invalid 即鎖住儲存 / 送出鈕。
+ */
+export function invoiceBuyerTaxIdValidator(group: AbstractControl): ValidationErrors | null {
+  const msg = buyerTaxIdError(
+    group.get('invoiceNo')?.value,
+    group.get('buyerTaxId')?.value,
+    !!group.get('noBuyerTaxId')?.value,
+    group.get('noBuyerTaxIdReason')?.value,
+  );
+  return msg ? { buyerTaxId: msg } : null;
+}
+
+/** 送出 payload 用：依勾選狀態只帶其中一個值（另一個為 null） */
+export function buyerTaxIdPayload(group: AbstractControl): { buyerTaxId: string | null; noBuyerTaxIdReason: string | null } {
+  const noTaxId = !!group.get('noBuyerTaxId')?.value;
+  const taxId   = normalizeTaxId(group.get('buyerTaxId')?.value ?? '');
+  const reason  = (group.get('noBuyerTaxIdReason')?.value ?? '').trim();
+  return noTaxId
+    ? { buyerTaxId: null, noBuyerTaxIdReason: reason || null }
+    : { buyerTaxId: taxId || null, noBuyerTaxIdReason: null };
 }

@@ -97,7 +97,8 @@ public sealed class WriteOffRequestReadService(IDbConnection db, IInstallmentRea
                wi.FileName AS ItemFileName, wi.FileUrl AS ItemFileUrl, wi.SortOrder,
                wi.InvoiceDate AS ItemInvoiceDate,
                wi.CheckPaid AS ItemCheckPaid, wi.CheckPaidAt AS ItemCheckPaidAt,
-               cpb.Name AS ItemCheckPaidBy
+               cpb.Name AS ItemCheckPaidBy,
+               wi.BuyerTaxId AS ItemBuyerTaxId, wi.NoBuyerTaxIdReason AS ItemNoBuyerTaxIdReason
         FROM WriteOffRecords wo
         LEFT JOIN AdvanceRequests ar ON wo.AdvanceRequestId = ar.Id
         LEFT JOIN Projects proj      ON ar.ProjectId        = proj.Id
@@ -357,7 +358,8 @@ public sealed class WriteOffRequestReadService(IDbConnection db, IInstallmentRea
             SELECT wi.Id, wi.WriteOffRecordId, wi.Category, wi.SeqNo, wi.ItemName,
                    wi.UnitPrice, wi.Quantity, wi.TotalPrice, wi.CashAmount, wi.CheckAmount,
                    wi.Note, wi.InvoiceNo, wi.FileName, wi.FileUrl, wi.SortOrder, wi.InvoiceDate,
-                   wi.CheckPaid, wi.CheckPaidAt, cpb.Name AS CheckPaidBy
+                   wi.CheckPaid, wi.CheckPaidAt, cpb.Name AS CheckPaidBy,
+                   wi.BuyerTaxId, wi.NoBuyerTaxIdReason
             FROM WriteOffItems wi
             LEFT JOIN Users cpb ON wi.CheckPaidById = cpb.Id
             WHERE wi.WriteOffRecordId IN @Ids
@@ -371,7 +373,8 @@ public sealed class WriteOffRequestReadService(IDbConnection db, IInstallmentRea
             (string?)r.Note, (string?)r.InvoiceNo,
             (string?)r.FileName, (string?)r.FileUrl, (int)r.SortOrder,
             (DateTime?)r.InvoiceDate,
-            (bool)r.CheckPaid, (DateTime?)r.CheckPaidAt, (string?)r.CheckPaidBy));
+            (bool)r.CheckPaid, (DateTime?)r.CheckPaidAt, (string?)r.CheckPaidBy,
+            (string?)r.BuyerTaxId, (string?)r.NoBuyerTaxIdReason));
     }
 
     // ── Grouping helpers ─────────────────────────────────────────────────────
@@ -403,7 +406,9 @@ public sealed class WriteOffRequestReadService(IDbConnection db, IInstallmentRea
                     (DateTime?)row.ItemInvoiceDate,
                     (bool)row.ItemCheckPaid,
                     (DateTime?)row.ItemCheckPaidAt,
-                    (string?)row.ItemCheckPaidBy));
+                    (string?)row.ItemCheckPaidBy,
+                    (string?)row.ItemBuyerTaxId,
+                    (string?)row.ItemNoBuyerTaxIdReason));
         }
 
         return dict.Values.Select(x => new WriteOffRequestDto(

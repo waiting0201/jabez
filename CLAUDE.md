@@ -858,6 +858,12 @@ dotnet ef database update               # 套用 Migration
 > 出缺勤修改範圍與職級檢查、銷假 / 改班核准時重驗日期。逐項規則見 backend-design.md §4.7。
 > 規範總表見 [docs/backend-design.md §4.7 / §9.6](docs/backend-design.md)，業務規則見 attendance-clock-rules / approval-flow / authentication。
 >
+> **發票買方統編必填（2026-12）**：請款 / 預支沖銷 / 出差請款 / 出差沖銷的明細，發票號碼為統一發票格式時，
+> 買方統編必填且須為公司 6 組統編之一，或勾「無統編」填原因（擋件，舊單不追溯）。規則單一真相後端
+> [Api/Common/InvoiceBuyerTaxIdGuard.cs](Api/Common/InvoiceBuyerTaxIdGuard.cs)、前端 `shared/utils/invoice-buyer-validator.ts`
+> （白名單兩處同步），畫面為共用元件 `shared/components/invoice-buyer-tax-id.ts`，見
+> [docs/business/application-forms.md §發票買方統編必填](docs/business/application-forms.md)。
+>
 > **日期欄位年份防呆（2026-09）**：所有使用者填寫的日期欄位（加班日期 / 請假起迄 / 出差起迄 /
 > 預支日期與需求日 / 發票日期 / 品項日期 / 子女出生日期）限制在**今日 ±3 年**，前端以日期 input 的
 > `min` / `max`（單一真相 `Admin/src/app/shared/utils/date-bounds.ts`，行動裝置的原生選擇器直接轉不到範圍外）、

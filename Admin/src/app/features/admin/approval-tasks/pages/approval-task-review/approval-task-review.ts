@@ -66,11 +66,12 @@ const FINANCE_STEP_DEPT_CODES = new Set(['FIN', 'Financial Management Department
 import {ScrollIntoViewDirective} from '@shared/directives/scroll-into-view.directive';
 import {ShiftDayType, dateKey} from '../../../shift-schedules/models/shift-schedule.model';
 import {ShiftMonthCalendar} from '../../../../../shared/components/shift-month-calendar/shift-month-calendar';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 @Component({
   selector: 'app-approval-task-review',
   templateUrl: './approval-task-review.html',
-  imports: [RouterLink, ReactiveFormsModule, AsyncPipe, DatePipe, DecimalPipe, FilePreviewModal, AttachmentsList, InstallmentsEditorComponent, WriteOffSummaryComponent, WriteOffReturnedInfo, ClosureInfoCardComponent, AdvanceSettlementLedgerComponent, ScrollIntoViewDirective, ShiftMonthCalendar, AdvanceItemsReadonlyComponent, PriorWriteOffsComponent, CategorySubtotalsComponent, PreReviewItemsReadonly, LinkedPreReviews, StepReturnHistory],
+  imports: [InvoiceBuyerTaxIdNote, RouterLink, ReactiveFormsModule, AsyncPipe, DatePipe, DecimalPipe, FilePreviewModal, AttachmentsList, InstallmentsEditorComponent, WriteOffSummaryComponent, WriteOffReturnedInfo, ClosureInfoCardComponent, AdvanceSettlementLedgerComponent, ScrollIntoViewDirective, ShiftMonthCalendar, AdvanceItemsReadonlyComponent, PriorWriteOffsComponent, CategorySubtotalsComponent, PreReviewItemsReadonly, LinkedPreReviews, StepReturnHistory],
 })
 export class ApprovalTaskReview implements OnInit {
   private service           = inject(ApprovalTaskService);

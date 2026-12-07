@@ -15,7 +15,9 @@ public sealed record TravelPaymentRequestItemDto(
     string?   InvoiceNo   = null,
     string?   FileName    = null,
     string?   FileUrl     = null,
-    DateTime? InvoiceDate = null);
+    DateTime? InvoiceDate = null,
+    string?   BuyerTaxId  = null,
+    string?   NoBuyerTaxIdReason = null);
 
 public sealed record TravelPaymentRequestItemRequest(
     string    Category,
@@ -30,7 +32,9 @@ public sealed record TravelPaymentRequestItemRequest(
     DateTime? InvoiceDate = null,
     string?   FileName    = null,
     string?   FileUrl     = null,
-    int       FileIndex   = -1);
+    int       FileIndex   = -1,
+    string?   BuyerTaxId  = null,
+    string?   NoBuyerTaxIdReason = null);
 
 // ── 主申請單 DTO ────────────────────────────────────────────────────────────
 

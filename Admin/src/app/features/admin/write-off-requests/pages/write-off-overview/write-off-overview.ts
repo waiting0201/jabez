@@ -14,6 +14,7 @@ import {WriteOffReturnedInfo} from '../../../../../shared/components/write-off-r
 import {AdvanceSettlementLedgerComponent} from '../../../../../shared/components/advance-settlement-ledger';
 import {InstallmentsTable} from '../../../../../shared/components/installments-table';
 import {HasPermissionDirective} from '@shared/directives/has-permission.directive';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 /**
  * 預支沖銷彙總頁：以「預支單」為母層，一次看完該張預支單的完整資訊
@@ -23,7 +24,7 @@ import {HasPermissionDirective} from '@shared/directives/has-permission.directiv
 @Component({
   selector: 'app-write-off-overview',
   templateUrl: './write-off-overview.html',
-  imports: [WriteOffReturnedInfo, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, AttachmentsList, InstallmentsTable, HasPermissionDirective, AdvanceSettlementLedgerComponent],
+  imports: [InvoiceBuyerTaxIdNote, WriteOffReturnedInfo, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, AttachmentsList, InstallmentsTable, HasPermissionDirective, AdvanceSettlementLedgerComponent],
 })
 export class WriteOffOverview implements OnInit {
   private service   = inject(WriteOffRequestService);

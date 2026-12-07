@@ -201,6 +201,8 @@ export interface TravelTaskDetailItem {
   note?: string;
   sortOrder: number;
   invoiceNo?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因
   fileName?: string;
   fileUrl?: string;
   invoiceDate?: string;
@@ -387,6 +389,8 @@ export interface WriteOffTaskDetailItem {
   checkAmount: number;
   note?: string;
   invoiceNo?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因
   invoiceDate?: string;
   fileName?: string;
   fileUrl?: string;
@@ -433,6 +437,8 @@ export interface WriteOffRoundItem {
   checkAmount: number;
   note?: string;
   invoiceNo?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因
   invoiceDate?: string;
 }
 
@@ -550,6 +556,8 @@ export interface TravelWriteOffTaskDetailItem {
   totalPrice: number;
   note?: string;
   invoiceNo?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因
   invoiceDate?: string;
   fileName?: string;
   fileUrl?: string;

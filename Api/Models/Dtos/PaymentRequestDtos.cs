@@ -40,7 +40,9 @@ public sealed record InvoiceItemDto(
     string?   ItemName,
     string?   Note,
     string?   FileUrl,
-    DateTime? InvoiceDate = null);
+    DateTime? InvoiceDate = null,
+    string?   BuyerTaxId = null,
+    string?   NoBuyerTaxIdReason = null);
 
 public sealed record InvoiceItemRequest(
     string    FileName,

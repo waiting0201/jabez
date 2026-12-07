@@ -124,6 +124,8 @@ public sealed class TravelPaymentRequestHandler(
         // 年份合理性（擋民國年誤植）
         RequestDateGuard.EnsureAll((startDate, "出差開始日"), (endDate, "出差結束日"));
         RequestDateGuard.EnsureEach(itemRequests, i => i.InvoiceDate, "發票日期");
+        // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+        var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(itemRequests, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
         // 金額合理性（2026-10 安全稽核）：不可為負數
         AmountGuard.EnsureItems(itemRequests,
             i => new AmountGuard.ItemAmounts(i.UnitPrice, i.TotalPrice),
@@ -177,6 +179,8 @@ public sealed class TravelPaymentRequestHandler(
                 SortOrder   = i.SortOrder > 0 ? i.SortOrder : idx,
                 InvoiceNo   = string.IsNullOrWhiteSpace(i.InvoiceNo) ? null : i.InvoiceNo,
                 InvoiceDate = i.InvoiceDate,
+                BuyerTaxId         = buyerTaxIds[idx].BuyerTaxId,
+                NoBuyerTaxIdReason = buyerTaxIds[idx].NoBuyerTaxIdReason,
                 FileName    = fileName,
                 FileUrl     = fileUrl,
             });
@@ -293,6 +297,8 @@ public sealed class TravelPaymentRequestHandler(
                 return new BadRequestObjectResult(ApiResponse.Fail("At least one item is required."));
 
             RequestDateGuard.EnsureEach(itemRequests, i => i.InvoiceDate, "發票日期");
+            // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+            var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(itemRequests, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
             // 金額合理性（2026-10 安全稽核）：不可為負數
             AmountGuard.EnsureItems(itemRequests,
                 i => new AmountGuard.ItemAmounts(i.UnitPrice, i.TotalPrice),
@@ -342,6 +348,8 @@ public sealed class TravelPaymentRequestHandler(
                     SortOrder   = i.SortOrder > 0 ? i.SortOrder : idx,
                     InvoiceNo   = string.IsNullOrWhiteSpace(i.InvoiceNo) ? null : i.InvoiceNo,
                     InvoiceDate = i.InvoiceDate,
+                    BuyerTaxId         = buyerTaxIds[idx].BuyerTaxId,
+                    NoBuyerTaxIdReason = buyerTaxIds[idx].NoBuyerTaxIdReason,
                     FileName    = fileName,
                     FileUrl     = fileUrl,
                 });

@@ -19,7 +19,10 @@ import {AttachmentItem, StepReviewers} from '../../../approval-tasks/models/appr
 import {ApprovalTaskService} from '../../../approval-tasks/services/approval-task.service';
 import {ApprovalFlow, ApprovalRecord, ApprovalTask, InstallmentDto, PaymentInstallmentStatus} from '../../../approval-tasks/models/approval-task.model';
 import {PaymentRequestService, OcrItem} from '../../services/payment-request.service';
-import {validateInvoiceBuyer} from '../../../../../shared/utils/invoice-buyer-validator';
+import {
+  buyerTaxIdPayload, invoiceBuyerTaxIdValidator, resolveOcrBuyerTaxId, validateInvoiceBuyer,
+} from '../../../../../shared/utils/invoice-buyer-validator';
+import {InvoiceBuyerTaxId} from '../../../../../shared/components/invoice-buyer-tax-id';
 import {PaymentPdfService} from '../../services/payment-pdf.service';
 import {ProjectService} from '../../../projects/services/project.service';
 import {Project} from '../../../projects/models/project.model';
@@ -45,7 +48,7 @@ import {saveErrorMessage, uploadTooLargeMessage} from '@shared/utils/upload-erro
 @Component({
   selector: 'app-payment-form',
   templateUrl: './payment-form.html',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, NgbTypeahead, InstallmentsTable, AttachmentsUpload, DesignatedReviewersPicker, ScrollIntoViewDirective, ProjectTypeahead],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, NgbTypeahead, InstallmentsTable, AttachmentsUpload, DesignatedReviewersPicker, ScrollIntoViewDirective, ProjectTypeahead, InvoiceBuyerTaxId],
 })
 export class PaymentForm implements OnInit {
   private fb           = inject(FormBuilder);
@@ -69,6 +72,9 @@ export class PaymentForm implements OnInit {
   readonly webcamSupported = isWebcamSupported();
 
   attachmentsUpload = viewChild(AttachmentsUpload);
+
+  /** 買方統編列是否渲染（編輯：統一發票格式才出現；唯讀：有值才出現） */
+  readonly showBuyerTaxIdRow = InvoiceBuyerTaxId.shouldRender;
 
   /** 編輯模式回填的既有附件（僅一般請款） */
   loadedAttachments: AttachmentItem[] = [];
@@ -348,7 +354,7 @@ export class PaymentForm implements OnInit {
         }
 
         r.invoices.forEach(inv => this.invoiceArray.push(
-          this._invoiceGroup(String(inv.id), inv.fileName, inv.invoiceNo, inv.amount, inv.fileUrl ?? '', inv.fileUrl ?? '', inv.itemName ?? '', inv.note ?? '', inv.invoiceDate?.toString().slice(0, 10) ?? '')
+          this._invoiceGroup(String(inv.id), inv.fileName, inv.invoiceNo, inv.amount, inv.fileUrl ?? '', inv.fileUrl ?? '', inv.itemName ?? '', inv.note ?? '', inv.invoiceDate?.toString().slice(0, 10) ?? '', inv.buyerTaxId ?? '', inv.noBuyerTaxIdReason ?? '')
         ));
         // 非草稿時載入簽核流程
         if (r.approvalStatus !== 'draft') {
@@ -429,6 +435,9 @@ export class PaymentForm implements OnInit {
             amount:      results[0].amount ?? 0,
             invoiceDate: results[0].invoiceDate ?? '',
             ...(results[0].docType === 'ticket' ? { note: '票號' } : {}),
+            buyerTaxId:  results[0].docType === 'invoice'
+              ? resolveOcrBuyerTaxId(results[0].buyerName ?? '', results[0].buyerTaxId ?? '', results[0].sellerTaxId ?? '')
+              : '',
           });
           this._checkBuyer(id, results[0]);
         }
@@ -604,6 +613,7 @@ export class PaymentForm implements OnInit {
         note:        ctrl.get('note')?.value || null,
         fileUrl:     ctrl.get('fileUrl')?.value || null,
         fileIndex:   file ? fileIndex : -1,
+        ...buyerTaxIdPayload(ctrl),
       };
       if (file) {
         fd.append('files', file, file.name);
@@ -624,7 +634,7 @@ export class PaymentForm implements OnInit {
     return fd;
   }
 
-  private _invoiceGroup(id: string, fileName: string, invoiceNo: string, amount: number, previewUrl = '', fileUrl = '', itemName = '', note = '', invoiceDate = '') {
+  private _invoiceGroup(id: string, fileName: string, invoiceNo: string, amount: number, previewUrl = '', fileUrl = '', itemName = '', note = '', invoiceDate = '', buyerTaxId = '', noBuyerTaxIdReason = '') {
     return this.fb.group({
       id:          [id],
       fileName:    [fileName],
@@ -635,7 +645,11 @@ export class PaymentForm implements OnInit {
       note:        [note],
       previewUrl:  [previewUrl],
       fileUrl:     [fileUrl],
-    });
+      // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因；規則見 invoiceBuyerTaxIdValidator
+      buyerTaxId:         [buyerTaxId],
+      noBuyerTaxId:       [!!noBuyerTaxIdReason],
+      noBuyerTaxIdReason: [noBuyerTaxIdReason],
+    }, { validators: invoiceBuyerTaxIdValidator });
   }
 
 }

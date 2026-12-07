@@ -44,6 +44,8 @@ export interface TravelPaymentRequestItem {
   fileName?: string;
   fileUrl?: string;
   invoiceDate?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12，統一發票必填）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因（與 buyerTaxId 擇一）
 }
 
 /** 常用分類選項 */

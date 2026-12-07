@@ -50,6 +50,8 @@ export interface InvoiceItem {
   fileName: string;
   invoiceNo: string;
   invoiceDate?: string;  // 發票日期（YYYY-MM-DD）
+  buyerTaxId?: string | null;          // 買方統編（2026-12，統一發票必填）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因（與 buyerTaxId 擇一）
   amount: number;
   itemName?: string;     // 項目
   note?: string;         // 備註

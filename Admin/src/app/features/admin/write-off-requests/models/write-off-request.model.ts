@@ -37,6 +37,8 @@ export interface WriteOffItem {
   note?: string;
   invoiceNo?: string;
   invoiceDate?: string;  // 發票日期（YYYY-MM-DD）
+  buyerTaxId?: string | null;          // 買方統編（2026-12，統一發票必填）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因（與 buyerTaxId 擇一）
   fileName?: string;
   fileUrl?: string;
   sortOrder: number;

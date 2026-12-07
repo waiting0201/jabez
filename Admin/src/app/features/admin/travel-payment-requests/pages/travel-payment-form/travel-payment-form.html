@@ -188,7 +188,7 @@
                 <tbody formArrayName="items">
                   @for (ctrl of itemControls; track ctrl.get('id')?.value; let i = $index) {
                     @let isOcr = ocrLoadingIds.has(ctrl.get('id')?.value);
-                    <tr [formGroupName]="i">
+                    <tr [formGroupName]="i" [class.table-row-has-detail]="!isOcr && showBuyerTaxIdRow(ctrl, isReadOnly)">
                       <td class="align-middle text-center">
                         @if (ctrl.get('previewUrl')?.value || ctrl.get('fileUrl')?.value) {
                           <button type="button" class="btn btn-sm btn-ghost-secondary p-1"
@@ -323,6 +323,14 @@
                               <label class="form-check-label" [for]="'invoiceConfirm-' + ctrl.get('id')?.value">確認無誤</label>
                             </span>
                           </span>
+                        </td>
+                      </tr>
+                    }
+                    @if (!isOcr && showBuyerTaxIdRow(ctrl, isReadOnly)) {
+                      <tr class="table-detail-row">
+                        <td></td>
+                        <td [attr.colspan]="isReadOnly ? 9 : 10" class="pb-2">
+                          <app-invoice-buyer-tax-id [group]="$any(ctrl)" [readonly]="isReadOnly" />
                         </td>
                       </tr>
                     }

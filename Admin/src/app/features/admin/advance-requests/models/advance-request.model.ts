@@ -179,6 +179,8 @@ export interface WriteOffItem {
   checkAmount: number;
   note?: string;
   invoiceNo?: string;
+  buyerTaxId?: string | null;          // 買方統編（2026-12）
+  noBuyerTaxIdReason?: string | null;  // 「無統編」原因
   fileName?: string;
   fileUrl?: string;
   sortOrder: number;

@@ -135,7 +135,9 @@ public sealed record WriteOffItemDto(
     DateTime? InvoiceDate   = null,
     bool      CheckPaid     = false,   // 支票已由公司付給廠商（財務勾選）
     DateTime? CheckPaidAt   = null,
-    string?   CheckPaidBy   = null);
+    string?   CheckPaidBy   = null,
+    string?   BuyerTaxId    = null,   // 買方統編（2026-12）
+    string?   NoBuyerTaxIdReason = null);
 
 public sealed record WriteOffItemRequest(
     string    Category,

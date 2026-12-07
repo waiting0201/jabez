@@ -73,6 +73,18 @@ public static partial class InvoiceNoHelper
         return m.Success ? m.Value : null;
     }
 
+    /// <summary>
+    /// 抽出標準統一發票號碼（<c>[A-Z]{2}\d{8}</c>）；抽不出（空白 / 純「收據」/ 票根等）回 null。
+    /// 供「有發票號碼就必須有買方統編」判定（<see cref="InvoiceBuyerTaxIdGuard"/>）。
+    /// </summary>
+    public static string? ExtractUniformInvoiceNo(string? invoiceNo)
+    {
+        var n = Normalize(invoiceNo);
+        if (n.Length == 0) return null;
+        var m = InvoicePattern().Match(n);
+        return m.Success ? m.Value : null;
+    }
+
     /// <summary>標準統一發票號碼：兩碼英文 + 八碼數字；前後不可緊鄰英文 / 數字（避免從更長的字串中段誤抽）。</summary>
     [GeneratedRegex(@"(?<![A-Z])[A-Z]{2}\d{8}(?!\d)")]
     private static partial Regex InvoicePattern();
