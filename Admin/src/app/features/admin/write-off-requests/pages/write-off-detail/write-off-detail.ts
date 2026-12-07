@@ -23,11 +23,12 @@ import {SubmitSuccessModal} from '../../../../../shared/components/submit-succes
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 
 import {ScrollIntoViewDirective} from '@shared/directives/scroll-into-view.directive';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 @Component({
   selector: 'app-write-off-request-detail',
   templateUrl: './write-off-detail.html',
-  imports: [RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, AttachmentsList, InstallmentsTable, WriteOffSummaryComponent, WriteOffReturnedInfo, ClosureInfoCardComponent, ScrollIntoViewDirective, AdvanceItemsReadonlyComponent, PriorWriteOffsComponent, CategorySubtotalsComponent, AdvanceSettlementLedgerComponent],
+  imports: [InvoiceBuyerTaxIdNote, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, AttachmentsList, InstallmentsTable, WriteOffSummaryComponent, WriteOffReturnedInfo, ClosureInfoCardComponent, ScrollIntoViewDirective, AdvanceItemsReadonlyComponent, PriorWriteOffsComponent, CategorySubtotalsComponent, AdvanceSettlementLedgerComponent],
 })
 export class WriteOffRequestDetail implements OnInit {
   private service     = inject(WriteOffRequestService);

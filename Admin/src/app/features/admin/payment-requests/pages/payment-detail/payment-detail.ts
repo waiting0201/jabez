@@ -13,11 +13,12 @@ import {SubmitSuccessModal} from '../../../../../shared/components/submit-succes
 import {FilePreviewModal, PreviewFileData} from '../../../../../shared/components/file-preview-modal';
 import {InstallmentsTable} from '../../../../../shared/components/installments-table';
 import {AttachmentsList} from '../../../../../shared/components/attachments-list';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 @Component({
   selector: 'app-payment-detail',
   templateUrl: './payment-detail.html',
-  imports: [RouterLink, DecimalPipe, DatePipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable, AttachmentsList],
+  imports: [InvoiceBuyerTaxIdNote, RouterLink, DecimalPipe, DatePipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable, AttachmentsList],
 })
 export class PaymentDetail implements OnInit {
   private service = inject(PaymentRequestService);

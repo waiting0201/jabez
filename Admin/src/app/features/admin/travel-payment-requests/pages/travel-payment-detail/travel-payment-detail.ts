@@ -12,11 +12,12 @@ import {ApprovalTimeline} from '../../../../../shared/components/approval-timeli
 import {SubmitSuccessModal} from '../../../../../shared/components/submit-success-modal';
 import {FilePreviewModal, PreviewFileData} from '../../../../../shared/components/file-preview-modal';
 import {InstallmentsTable} from '../../../../../shared/components/installments-table';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 @Component({
   selector: 'app-travel-payment-detail',
   templateUrl: './travel-payment-detail.html',
-  imports: [RouterLink, DecimalPipe, DatePipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable],
+  imports: [InvoiceBuyerTaxIdNote, RouterLink, DecimalPipe, DatePipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable],
 })
 export class TravelPaymentDetail implements OnInit {
   private service = inject(TravelPaymentRequestService);

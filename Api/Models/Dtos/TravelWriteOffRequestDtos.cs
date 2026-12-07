@@ -49,7 +49,9 @@ public sealed record TravelWriteOffItemDto(
     string?   FileName,
     string?   FileUrl,
     int       SortOrder,
-    DateTime? InvoiceDate = null);
+    DateTime? InvoiceDate = null,
+    string?   BuyerTaxId  = null,   // 買方統編（2026-12）
+    string?   NoBuyerTaxIdReason = null);
 
 // ── Request DTOs ──────────────────────────────────────────────────────────────
 

@@ -19,6 +19,11 @@ public class TravelPaymentRequestItem
     public string?  FileName               { get; set; }   // 上傳檔名
     public string?  FileUrl                { get; set; }   // 檔案 URL
     public DateTime? InvoiceDate           { get; set; }   // 發票日期
+
+    // 買方統編（2026-12）：統一發票必填且須為公司統編；發票未打統編者改填 NoBuyerTaxIdReason（兩者擇一）。
+    // 規則單一真相 Common/InvoiceBuyerTaxIdGuard；舊資料兩欄皆 null（不追溯）
+    public string?   BuyerTaxId         { get; set; }
+    public string?   NoBuyerTaxIdReason { get; set; }
     public int      SortOrder              { get; set; }
 
     // Navigation

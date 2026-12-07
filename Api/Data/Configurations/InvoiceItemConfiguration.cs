@@ -18,6 +18,12 @@ public class InvoiceItemConfiguration : IEntityTypeConfiguration<InvoiceItem>
                .IsRequired()
                .HasMaxLength(50);
 
+        builder.Property(i => i.BuyerTaxId)
+               .HasMaxLength(8);
+
+        builder.Property(i => i.NoBuyerTaxIdReason)
+               .HasMaxLength(200);
+
         builder.Property(i => i.Amount)
                .HasColumnType("decimal(18,2)");
 

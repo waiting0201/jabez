@@ -33,7 +33,8 @@ public sealed class TravelWriteOffRequestReadService(IDbConnection db, IAdvanceS
                twi.UnitPrice, twi.Quantity, twi.TotalPrice,
                twi.Note AS ItemNote, twi.InvoiceNo AS ItemInvoiceNo,
                twi.FileName AS ItemFileName, twi.FileUrl AS ItemFileUrl, twi.SortOrder,
-               twi.InvoiceDate AS ItemInvoiceDate
+               twi.InvoiceDate AS ItemInvoiceDate,
+               twi.BuyerTaxId AS ItemBuyerTaxId, twi.NoBuyerTaxIdReason AS ItemNoBuyerTaxIdReason
         FROM TravelWriteOffRecords two
         LEFT JOIN TravelRequests tr       ON two.TravelRequestId = tr.Id
         LEFT JOIN Projects proj           ON tr.ProjectId         = proj.Id
@@ -125,7 +126,9 @@ public sealed class TravelWriteOffRequestReadService(IDbConnection db, IAdvanceS
                     (string?)row.ItemFileName,
                     (string?)row.ItemFileUrl,
                     (int)row.SortOrder,
-                    (DateTime?)row.ItemInvoiceDate));
+                    (DateTime?)row.ItemInvoiceDate,
+                    (string?)row.ItemBuyerTaxId,
+                    (string?)row.ItemNoBuyerTaxIdReason));
         }
 
         return dict.Values.Select(x => new TravelWriteOffRequestDto(

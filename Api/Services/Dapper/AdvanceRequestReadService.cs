@@ -103,7 +103,7 @@ public sealed class AdvanceRequestReadService(IDbConnection db, IInstallmentRead
                    wi.UnitPrice, wi.Quantity, wi.TotalPrice,
                    wi.CashAmount AS ItemCash, wi.CheckAmount AS ItemCheck,
                    wi.Note AS ItemNote, wi.InvoiceNo, wi.FileName, wi.FileUrl,
-                   wi.SortOrder, wi.InvoiceDate
+                   wi.SortOrder, wi.InvoiceDate, wi.BuyerTaxId, wi.NoBuyerTaxIdReason
             FROM WriteOffRecords wo
             LEFT JOIN Users sub ON wo.SubmittedById = sub.Id
             LEFT JOIN WriteOffItems wi ON wi.WriteOffRecordId = wo.Id
@@ -329,7 +329,8 @@ public sealed class AdvanceRequestReadService(IDbConnection db, IInstallmentRead
                     (decimal)row.TotalPrice, (decimal)row.ItemCash, (decimal)row.ItemCheck,
                     (string?)row.ItemNote, (string?)row.InvoiceNo,
                     (string?)row.FileName, (string?)row.FileUrl,
-                    (int)row.SortOrder, (DateTime?)row.InvoiceDate));
+                    (int)row.SortOrder, (DateTime?)row.InvoiceDate,
+                    BuyerTaxId: (string?)row.BuyerTaxId, NoBuyerTaxIdReason: (string?)row.NoBuyerTaxIdReason));
         }
 
         return dict.Values

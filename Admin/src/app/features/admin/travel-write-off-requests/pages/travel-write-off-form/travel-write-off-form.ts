@@ -14,7 +14,10 @@ import {SubmitSuccessModal} from '../../../../../shared/components/submit-succes
 import {DesignatedReviewersPicker, DesignatedReviewerPayload} from '../../../../../shared/components/designated-reviewers-picker/designated-reviewers-picker';
 import {TravelWriteOffRequestService} from '../../services/travel-write-off-request.service';
 import {PaymentRequestService, OcrItem} from '../../../payment-requests/services/payment-request.service';
-import {validateInvoiceBuyer} from '../../../../../shared/utils/invoice-buyer-validator';
+import {
+  buyerTaxIdPayload, invoiceBuyerTaxIdValidator, resolveOcrBuyerTaxId, validateInvoiceBuyer,
+} from '../../../../../shared/utils/invoice-buyer-validator';
+import {InvoiceBuyerTaxId} from '../../../../../shared/components/invoice-buyer-tax-id';
 import {TravelSummary, ITEM_CATEGORIES, DesignatedReviewer} from '../../models/travel-write-off-request.model';
 import {JobTitleService} from '../../../job-titles/services/job-title.service';
 import {UserService} from '../../../users/services/user.service';
@@ -32,7 +35,7 @@ import {saveErrorMessage, uploadTooLargeMessage} from '@shared/utils/upload-erro
 @Component({
   selector: 'app-travel-write-off-form',
   templateUrl: './travel-write-off-form.html',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, FilePreviewModal, DesignatedReviewersPicker, ScrollIntoViewDirective],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, FilePreviewModal, DesignatedReviewersPicker, ScrollIntoViewDirective, InvoiceBuyerTaxId],
 })
 export class TravelWriteOffForm implements OnInit {
   private fb             = inject(FormBuilder);
@@ -221,6 +224,9 @@ export class TravelWriteOffForm implements OnInit {
             invoiceNo:   item.invoiceNo ?? '',
             invoiceDate: item.invoiceDate?.toString().slice(0, 10) ?? '',
             category:    item.category,
+            buyerTaxId:         item.buyerTaxId ?? '',
+            noBuyerTaxId:       !!item.noBuyerTaxIdReason,
+            noBuyerTaxIdReason: item.noBuyerTaxIdReason ?? '',
           });
         });
         this.cdr.markForCheck();
@@ -301,6 +307,9 @@ export class TravelWriteOffForm implements OnInit {
             totalPrice:  results[0].amount ?? 0,
             quantity:    '1式',
             ...(results[0].docType === 'ticket' ? { note: '票號' } : {}),
+            buyerTaxId:  results[0].docType === 'invoice'
+              ? resolveOcrBuyerTaxId(results[0].buyerName ?? '', results[0].buyerTaxId ?? '', results[0].sellerTaxId ?? '')
+              : '',
           });
           this._checkBuyer(id, results[0]);
         }
@@ -464,6 +473,7 @@ export class TravelWriteOffForm implements OnInit {
         fileUrl:     ctrl.get('fileUrl')?.value || null,
         fileIndex:   file ? fileIndex : -1,
         sortOrder:   sortIdx++,
+        ...buyerTaxIdPayload(ctrl),
       };
       if (file) {
         fd.append('files', file, file.name);
@@ -475,6 +485,9 @@ export class TravelWriteOffForm implements OnInit {
     fd.append('items', JSON.stringify(itemsMeta));
     return fd;
   }
+
+  /** 買方統編列是否渲染（統一發票格式才出現） */
+  readonly showBuyerTaxIdRow = InvoiceBuyerTaxId.shouldRender;
 
   private _itemGroup(
     id: string, fileName: string, seqNo: number, itemName: string, unitPrice: number,
@@ -496,6 +509,10 @@ export class TravelWriteOffForm implements OnInit {
       previewUrl:  [previewUrl],
       fileUrl:     [fileUrl],
       sortOrder:   [sortOrder],
-    });
+      // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因；規則見 invoiceBuyerTaxIdValidator
+      buyerTaxId:         [''],
+      noBuyerTaxId:       [false],
+      noBuyerTaxIdReason: [''],
+    }, { validators: invoiceBuyerTaxIdValidator });
   }
 }

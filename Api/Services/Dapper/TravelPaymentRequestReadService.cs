@@ -17,7 +17,8 @@ public sealed class TravelPaymentRequestReadService(IDbConnection db, IInstallme
                ti.Id AS ItemId, ti.Category, ti.SeqNo, ti.ItemName,
                ti.UnitPrice, ti.Quantity, ti.TotalPrice,
                ti.Note AS ItemNote, ti.SortOrder,
-               ti.InvoiceNo, ti.FileName AS ItemFileName, ti.FileUrl AS ItemFileUrl, ti.InvoiceDate AS ItemInvoiceDate
+               ti.InvoiceNo, ti.FileName AS ItemFileName, ti.FileUrl AS ItemFileUrl, ti.InvoiceDate AS ItemInvoiceDate,
+               ti.BuyerTaxId AS ItemBuyerTaxId, ti.NoBuyerTaxIdReason AS ItemNoBuyerTaxIdReason
         FROM TravelPaymentRequests tpr
         LEFT JOIN Users u               ON tpr.EmployeeId  = u.Id
         LEFT JOIN Projects proj         ON tpr.ProjectId   = proj.Id
@@ -114,7 +115,9 @@ public sealed class TravelPaymentRequestReadService(IDbConnection db, IInstallme
                     (string?)row.InvoiceNo,
                     (string?)row.ItemFileName,
                     (string?)row.ItemFileUrl,
-                    (DateTime?)row.ItemInvoiceDate));
+                    (DateTime?)row.ItemInvoiceDate,
+                    (string?)row.ItemBuyerTaxId,
+                    (string?)row.ItemNoBuyerTaxIdReason));
         }
 
         return dict.Values.Select(x =>

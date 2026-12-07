@@ -38,7 +38,9 @@ public sealed class PaymentRequestHandler(
         string?   Note,
         string?   FileUrl,
         int       FileIndex,
-        DateTime? InvoiceDate = null);
+        DateTime? InvoiceDate = null,
+        string?   BuyerTaxId = null,
+        string?   NoBuyerTaxIdReason = null);
 
     public async Task<IActionResult> GetAllAsync(HttpRequest req)
     {
@@ -146,6 +148,9 @@ public sealed class PaymentRequestHandler(
         // 年份合理性（擋民國年誤植）
         RequestDateGuard.EnsureEach(invoices, i => i.InvoiceDate, "發票日期");
 
+        // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+        var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(invoices, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
+
         // 金額合理性（2026-10 安全稽核）：明細允許負數列（折讓 / 退款 / 扣款，2026-09 業務決議），但合計不可為負
         AmountGuard.EnsureTotalNotNegative(invoices.Sum(i => i.Amount), "請款發票明細");
 
@@ -157,7 +162,7 @@ public sealed class PaymentRequestHandler(
         // 上傳檔案至 Blob Storage
         var files = form.Files.GetFiles("files");
         var invoiceItems = new List<InvoiceItem>();
-        foreach (var inv in invoices)
+        foreach (var (inv, buyer) in invoices.Zip(buyerTaxIds))
         {
             string? fileUrl = null;
             if (inv.FileIndex >= 0 && inv.FileIndex < files.Count)
@@ -175,6 +180,8 @@ public sealed class PaymentRequestHandler(
                 Note        = inv.Note,
                 FileUrl     = fileUrl,
                 InvoiceDate = inv.InvoiceDate,
+                BuyerTaxId         = buyer.BuyerTaxId,
+                NoBuyerTaxIdReason = buyer.NoBuyerTaxIdReason,
             });
         }
 
@@ -356,6 +363,9 @@ public sealed class PaymentRequestHandler(
             // 年份合理性（擋民國年誤植，比照 CreateAsync）
             RequestDateGuard.EnsureEach(invoices, i => i.InvoiceDate, "發票日期");
 
+            // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+            var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(invoices, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
+
             // 金額合理性（2026-10 安全稽核）：允許負數列，合計不可為負
             AmountGuard.EnsureTotalNotNegative(invoices.Sum(i => i.Amount), "請款發票明細");
 
@@ -375,7 +385,7 @@ public sealed class PaymentRequestHandler(
             var newFileUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var invoiceItems = new List<InvoiceItem>();
 
-            foreach (var inv in invoices)
+            foreach (var (inv, buyer) in invoices.Zip(buyerTaxIds))
             {
                 string? fileUrl = AttachmentProcessor.KeepExistingUrl(inv.FileUrl, oldFileUrls); // 保留既有 URL：僅限本單 DB 既有值
                 if (inv.FileIndex >= 0 && inv.FileIndex < files.Count)
@@ -395,6 +405,8 @@ public sealed class PaymentRequestHandler(
                     Note        = inv.Note,
                     FileUrl     = fileUrl,
                     InvoiceDate = inv.InvoiceDate,
+                    BuyerTaxId         = buyer.BuyerTaxId,
+                    NoBuyerTaxIdReason = buyer.NoBuyerTaxIdReason,
                 });
             }
 

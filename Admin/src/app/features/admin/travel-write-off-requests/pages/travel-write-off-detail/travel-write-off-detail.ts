@@ -16,11 +16,12 @@ import {SubmitSuccessModal} from '../../../../../shared/components/submit-succes
 import {NgbModal} from '@ng-bootstrap/ng-bootstrap';
 
 import {ScrollIntoViewDirective} from '@shared/directives/scroll-into-view.directive';
+import {InvoiceBuyerTaxIdNote} from '../../../../../shared/components/invoice-buyer-tax-id';
 
 @Component({
   selector: 'app-travel-write-off-detail',
   templateUrl: './travel-write-off-detail.html',
-  imports: [RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, ClosureInfoCardComponent, ScrollIntoViewDirective, AdvanceSettlementLedgerComponent],
+  imports: [InvoiceBuyerTaxIdNote, RouterLink, DecimalPipe, DatePipe, FilePreviewModal, ApprovalTimeline, ClosureInfoCardComponent, ScrollIntoViewDirective, AdvanceSettlementLedgerComponent],
 })
 export class TravelWriteOffDetail implements OnInit {
   private service     = inject(TravelWriteOffRequestService);

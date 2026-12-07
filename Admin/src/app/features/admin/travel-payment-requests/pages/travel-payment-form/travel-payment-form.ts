@@ -9,7 +9,10 @@ import {ToastrService} from 'ngx-toastr';
 import {convertHeicIfNeeded, heicFailedMessage} from '@shared/utils/heic';
 import {TravelPaymentRequestService} from '../../services/travel-payment-request.service';
 import {PaymentRequestService, OcrItem} from '../../../payment-requests/services/payment-request.service';
-import {validateInvoiceBuyer} from '../../../../../shared/utils/invoice-buyer-validator';
+import {
+  buyerTaxIdPayload, invoiceBuyerTaxIdValidator, resolveOcrBuyerTaxId, validateInvoiceBuyer,
+} from '../../../../../shared/utils/invoice-buyer-validator';
+import {InvoiceBuyerTaxId} from '../../../../../shared/components/invoice-buyer-tax-id';
 import {ProjectService} from '../../../projects/services/project.service';
 import {Project} from '../../../projects/models/project.model';
 import {ApprovalStatus, APPROVAL_STATUS_LABELS, APPROVAL_STATUS_CLASSES, ITEM_CATEGORIES, DesignatedReviewer, TravelPaymentRequest} from '../../models/travel-payment-request.model';
@@ -39,7 +42,7 @@ import {saveErrorMessage, uploadTooLargeMessage} from '@shared/utils/upload-erro
 @Component({
   selector: 'app-travel-payment-form',
   templateUrl: './travel-payment-form.html',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable, DesignatedReviewersPicker, ScrollIntoViewDirective, ProjectTypeahead],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, DecimalPipe, ApprovalTimeline, FilePreviewModal, InstallmentsTable, DesignatedReviewersPicker, ScrollIntoViewDirective, ProjectTypeahead, InvoiceBuyerTaxId],
 })
 export class TravelPaymentForm implements OnInit {
   private fb             = inject(FormBuilder);
@@ -246,7 +249,7 @@ export class TravelPaymentForm implements OnInit {
           item.category, item.seqNo, item.itemName, item.unitPrice,
           item.quantity, item.totalPrice, item.note ?? '',
           item.invoiceNo ?? '', item.invoiceDate?.toString().slice(0, 10) ?? '', idx,
-          '', item.fileUrl ?? '',
+          '', item.fileUrl ?? '', item.buyerTaxId ?? '', item.noBuyerTaxIdReason ?? '',
         )));
         if (this.isReadOnly) this.form.disable();
         // 非草稿時載入簽核流程
@@ -331,6 +334,9 @@ export class TravelPaymentForm implements OnInit {
             totalPrice:  results[0].amount ?? 0,
             quantity:    '1式',
             ...(results[0].docType === 'ticket' ? { note: '票號', category: '交通費' } : {}),
+            buyerTaxId:  results[0].docType === 'invoice'
+              ? resolveOcrBuyerTaxId(results[0].buyerName ?? '', results[0].buyerTaxId ?? '', results[0].sellerTaxId ?? '')
+              : '',
           });
           this._checkBuyer(id, results[0]);
         }
@@ -508,6 +514,7 @@ export class TravelPaymentForm implements OnInit {
         fileUrl:     ctrl.get('fileUrl')?.value || null,
         fileIndex:   file ? fileIndex : -1,
         sortOrder:   sortIdx++,
+        ...buyerTaxIdPayload(ctrl),
       };
       if (file) {
         fd.append('files', file, file.name);
@@ -520,12 +527,15 @@ export class TravelPaymentForm implements OnInit {
     return fd;
   }
 
+  /** 買方統編列是否渲染（編輯：統一發票格式才出現；唯讀：有值才出現） */
+  readonly showBuyerTaxIdRow = InvoiceBuyerTaxId.shouldRender;
+
   private _itemGroup(
     id: string, fileName: string,
     category: string, seqNo: number, itemName: string, unitPrice: number,
     quantity: string, totalPrice: number, note: string,
     invoiceNo: string, invoiceDate: string, sortOrder: number,
-    previewUrl = '', fileUrl = '',
+    previewUrl = '', fileUrl = '', buyerTaxId = '', noBuyerTaxIdReason = '',
   ) {
     return this.fb.group({
       id:          [id || `${Date.now()}-${Math.random().toString(36).slice(2)}`],
@@ -542,6 +552,10 @@ export class TravelPaymentForm implements OnInit {
       previewUrl:  [previewUrl],
       fileUrl:     [fileUrl],
       sortOrder:   [sortOrder],
-    });
+      // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因；規則見 invoiceBuyerTaxIdValidator
+      buyerTaxId:         [buyerTaxId],
+      noBuyerTaxId:       [!!noBuyerTaxIdReason],
+      noBuyerTaxIdReason: [noBuyerTaxIdReason],
+    }, { validators: invoiceBuyerTaxIdValidator });
   }
 }

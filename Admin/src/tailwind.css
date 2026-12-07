@@ -842,6 +842,12 @@
     &.table-hover tbody tr:hover td:first-child { background: var(--bg-hover); }
   }
 
+  /* 明細列 + 從屬子列（2026-12，發票的「買方統編」列）：主列不畫底線、由子列畫，
+     子列才會視覺上歸屬於上方那一列，而不是被誤認為下一列的一部分。
+     用法：主列 <tr [class.table-row-has-detail]="…">，子列 <tr class="table-detail-row">（緊接在主列之後的最後一個從屬列） */
+  .table > tbody > tr.table-row-has-detail > td { border-bottom-width: 0; }
+  .table > tbody > tr.table-detail-row > td { padding-top: 0; }
+
   /* 橫向捲動表格：釘住**最後一欄**，通常是「操作」欄 —— 該欄放的是使用者要按的按鈕，
      擺在捲動區最右側等於預設看不到、每次都要先往右捲才點得到。
      與 .table-sticky-first 對稱，兩者可同時掛（識別欄 + 操作欄各釘一邊）。

@@ -149,6 +149,7 @@ Bug 修復：
 - [flexible-work-hours.md](docs/business/flexible-work-hours.md) — **四週彈性工時（技術規格；八個階段程式已全部實作並部署 staging，但 `SystemSetting.FlexibleWorkStartDate` 為 null ＝ 制度尚未切換，全系統行為與現行一致）**：勞基法 §30-1 框架 / 09:00–18:00＋午休 12:30–13:30 / 個人排班排例休（**例假未排滿或觸及連續 12 天・14 天 2 例假即擋存**，休假未滿只警示；**2026-09-29：例假 ≥4、例＋休合計不變，多排的例假由休假轉入** —— 滾動 14 天規則一年須 52 天例假、每月 4 天只有 48 天，一年約 4 個月必排 5 例）/ 出勤排休總覽表（三色）/ 打卡與加班連動 / **〈改班申請〉逐部門五條簽核路線**（2026-09-17 改，取代原單一三關；「含底下部門」走既有 `ApprovalItem` 祖先部門繼承，不需新功能）/ **國定假日出勤加倍工資**（前 8 小時加發 1 日日薪 ＋ 第 9 小時起走**平日級距**，故 `OvertimePayCalculator` 不需新增級距表、只需改日別解析；**2026-09-17 改：主管的活動日旗標可壓在國定假日上**，被指定者當天解鎖上下班打卡、不需加班單，第 9 小時起才提加班申請 —— 連帶使加倍工資的取數變成「打卡紀錄 ∪ 已核准加班單」且**須依日期去重**，同仁側月曆仍唯讀、仍不佔配額）/ 補休 FIFO（**1–6 月用至 7 月底→8 月薪資結算；7–12 月用至隔年 1 月底→隔年 2 月結算**）/ 假日執行活動退場 / **與現行系統差異對照 + §10 決議（含 2026-09-16 客戶回覆 21 項、2026-09-17 回覆 2 項）**
 - [flexible-work-go-live.md](docs/business/flexible-work-go-live.md) — 四週彈性工時**正式站上線執行清單**（2026-10-11 建立）：程式已上正式站、權限未開、切換日 null；依日期列出 Script 14 / 2027 行事曆 / 打卡提醒 cron / 活動日 / 排班權限（2026-10-21 起改由客戶自行於角色管理開啟，不跑 13a / 13b） / Script 12 期初補休 ＋ 設定切換日 2026-11-01 / 上線後檢查，含確認用 SQL；11 月份照現行規則 10/25 截止（2026-10-11 決議不延長，切換前不自動排班）
 - [flexible-work-hours-client.md](docs/business/flexible-work-hours-client.md) — 四週彈性工時**客戶確認版**（v1.4）：無技術內容與法條罰鍰，A–F 六區塊**逐項寫明實際做法**（v1.3 移除「確認」勾選欄與「修正意見」欄，改為把畫面行為／時點／擋存條件寫清楚；**v1.4 依客戶 2026-09-17 回覆 2 項**：改班申請逐部門流程、國定假日活動出勤；文末原有的「兩點請一併確認」區塊已於 2026-09-18 依客戶要求整段移除，客戶版全文已無待確認事項）。⚠️ **與上一份需人工同步**，改技術規格時要回頭確認客戶版是否受影響
+- [public-holiday-swap.md](docs/business/public-holiday-swap.md) — **國定假日調移（規劃中、尚未實作，2026-12-05）**：國定假日活動日預定人力可擇「加發一日薪資」或「與空白工作日一對一對調」（範圍＝操作日隔天 ～ 原始國定假日＋6 個月）；核心為 per-user 國定假日覆寫（新表 `PublicHolidaySwap`，集合式免遞迴，套用點盤點見 §3）；可再調移（鏈式，§5.5）、先休後上遇活動取消＝兩日皆放（`released`）、選項不受排班開放期限制；8 項待客戶確認（客戶版 v1.1 §七）。客戶版 [public-holiday-swap-client.md](docs/business/public-holiday-swap-client.md)（⚠ 兩份需人工同步）
 - [disaster-day-off.md](docs/business/disaster-day-off.md) — **天然災害停班（颱風假）**（2026-10-23）：排程每 10 分鐘抓人事行政總處停班公告（`DgpaStatusParser`，部分鄉鎮 / 無法辨識句型不自動套用、通知 HR），依**員工工作地縣市**（`User.WorkCounty` ?? 部門 `County` ?? 上層部門）套用全天 / 上午 / 下午；**獨立資料表 `DisasterDayOff`、不寫行事曆**（避開國定假日判定與年度匯入覆蓋），只移除應出勤時段、加班日別不變（出勤照平日）；**給薪 / 不給薪**系統預設＋逐筆可改：給薪退回當日假單時數、不給薪假單不動並對未出勤者扣日薪；出缺勤報表新增 `rowKind=disaster` 列；權限 `disaster-days:read/write` 上線不回填
 
 ---
@@ -856,6 +857,12 @@ dotnet ef database update               # 套用 Migration
 > 明細附件 FileUrl 只認 DB 既有值、上傳 magic-byte＋10MB、通知信 HtmlEncode、前端 CSP / URL 白名單；加班開始卡時間下限、加班 × 假日活動互斥、假別額度依假期年度、OCR / GCIS 每人速率限制（`UserRateLimiter`）、
 > 出缺勤修改範圍與職級檢查、銷假 / 改班核准時重驗日期。逐項規則見 backend-design.md §4.7。
 > 規範總表見 [docs/backend-design.md §4.7 / §9.6](docs/backend-design.md)，業務規則見 attendance-clock-rules / approval-flow / authentication。
+>
+> **發票買方統編必填（2026-12）**：請款 / 預支沖銷 / 出差請款 / 出差沖銷的明細，發票號碼為統一發票格式時，
+> 買方統編必填且須為公司 6 組統編之一，或勾「無統編」填原因（擋件，舊單不追溯）。規則單一真相後端
+> [Api/Common/InvoiceBuyerTaxIdGuard.cs](Api/Common/InvoiceBuyerTaxIdGuard.cs)、前端 `shared/utils/invoice-buyer-validator.ts`
+> （白名單兩處同步），畫面為共用元件 `shared/components/invoice-buyer-tax-id.ts`，見
+> [docs/business/application-forms.md §發票買方統編必填](docs/business/application-forms.md)。
 >
 > **日期欄位年份防呆（2026-09）**：所有使用者填寫的日期欄位（加班日期 / 請假起迄 / 出差起迄 /
 > 預支日期與需求日 / 發票日期 / 品項日期 / 子女出生日期）限制在**今日 ±3 年**，前端以日期 input 的

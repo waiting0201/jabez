@@ -40,6 +40,12 @@ public class WriteOffItemConfiguration : IEntityTypeConfiguration<WriteOffItem>
         builder.Property(i => i.InvoiceNo)
                .HasMaxLength(50);
 
+        builder.Property(i => i.BuyerTaxId)
+               .HasMaxLength(8);
+
+        builder.Property(i => i.NoBuyerTaxIdReason)
+               .HasMaxLength(200);
+
         builder.Property(i => i.FileName)
                .HasMaxLength(200);
 

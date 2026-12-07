@@ -45,7 +45,9 @@ public sealed class WriteOffRequestHandler(
         string?   FileUrl,
         int       FileIndex,
         int       SortOrder,
-        DateTime? InvoiceDate = null);
+        DateTime? InvoiceDate = null,
+        string?   BuyerTaxId = null,
+        string?   NoBuyerTaxIdReason = null);
 
     // ── 可沖銷的預支申請清單（已核准且已撥款）───────────────────────────────
 
@@ -247,6 +249,9 @@ public sealed class WriteOffRequestHandler(
 
         // 年份合理性（擋民國年誤植）
         RequestDateGuard.EnsureEach(items, i => i.InvoiceDate, "發票日期");
+        // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+        var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(items, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
+        items = items.Zip(buyerTaxIds, (i, b) => i with { BuyerTaxId = b.BuyerTaxId, NoBuyerTaxIdReason = b.NoBuyerTaxIdReason }).ToArray();
 
         // 金額合理性（2026-10 安全稽核）：不可為負數，且總價 = 現金 + 支票
         AmountGuard.EnsureItems(items,
@@ -425,6 +430,9 @@ public sealed class WriteOffRequestHandler(
 
             // 年份合理性（擋民國年誤植，比照 CreateAsync）
             RequestDateGuard.EnsureEach(items, i => i.InvoiceDate, "發票日期");
+            // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+            var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(items, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
+            items = items.Zip(buyerTaxIds, (i, b) => i with { BuyerTaxId = b.BuyerTaxId, NoBuyerTaxIdReason = b.NoBuyerTaxIdReason }).ToArray();
 
             // 金額合理性（2026-10 安全稽核）：不可為負數，且總價 = 現金 + 支票
             AmountGuard.EnsureItems(items,
@@ -474,6 +482,8 @@ public sealed class WriteOffRequestHandler(
                     FileName         = item.FileName,
                     FileUrl          = fileUrl,
                     InvoiceDate      = item.InvoiceDate,
+                    BuyerTaxId       = item.BuyerTaxId,
+                    NoBuyerTaxIdReason = item.NoBuyerTaxIdReason,
                     SortOrder        = item.SortOrder > 0 ? item.SortOrder : idx,
                 });
             }
@@ -1025,6 +1035,8 @@ public sealed class WriteOffRequestHandler(
                 FileName    = item.FileName,
                 FileUrl     = fileUrl,
                 InvoiceDate = item.InvoiceDate,
+                BuyerTaxId  = item.BuyerTaxId,
+                NoBuyerTaxIdReason = item.NoBuyerTaxIdReason,
                 SortOrder   = item.SortOrder > 0 ? item.SortOrder : idx,
             });
         }

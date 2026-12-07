@@ -2953,6 +2953,10 @@ namespace Jabez.Api.Data.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("BuyerTaxId")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2971,6 +2975,10 @@ namespace Jabez.Api.Data.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("ItemName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NoBuyerTaxIdReason")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -6813,6 +6821,10 @@ namespace Jabez.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BuyerTaxId")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -6835,6 +6847,10 @@ namespace Jabez.Api.Data.Migrations
 
                     b.Property<string>("ItemName")
                         .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NoBuyerTaxIdReason")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -7179,6 +7195,10 @@ namespace Jabez.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BuyerTaxId")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -7201,6 +7221,10 @@ namespace Jabez.Api.Data.Migrations
 
                     b.Property<string>("ItemName")
                         .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NoBuyerTaxIdReason")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -8071,6 +8095,10 @@ namespace Jabez.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BuyerTaxId")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<decimal>("CashAmount")
                         .HasColumnType("decimal(18,2)");
 
@@ -8108,6 +8136,10 @@ namespace Jabez.Api.Data.Migrations
 
                     b.Property<string>("ItemName")
                         .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NoBuyerTaxIdReason")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
