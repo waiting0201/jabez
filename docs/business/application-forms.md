@@ -244,6 +244,7 @@ API：六支 `GET /{type}-requests` 列表新增 `closed=true|false`（未帶＝
 - 發票號碼空白、「收據」「領據」等手打文字、交通票根 → 不檢查。
 - 只比對統編、**不比對抬頭**（抬頭仍由 OCR 當下提醒「抬頭與統編不符」，非擋件）。
 - OCR 辨識到買方統編會自動帶入（抄到賣方統編時留空；檢查碼不合且與某組只差 1 碼、抬頭相容時直接帶入該組），使用者可手動修改。
+  - **公司統編優先**：讀到的買方統編命中白名單即帶入，不再因「與賣方統編相同」被清空；買方不在白名單、賣方卻是公司統編 → 視為買賣方對調，改帶賣方欄的值（公司不會向自己請款）。2026-12 起因：**電子發票證明聯**（熱感應紙，條碼上方印「賣方NNNNNNNN　買方NNNNNNNN」、無發票專用章）買方 `28830371` 正確，欄位卻空白並跳「請填寫買方統編」；prompt 同步補上此格式的買賣方判讀規則。
 - **舊單不追溯**：已送出的歷史單不重驗；舊草稿 / 退回單重新編輯儲存時才會要求補填（欄位存 DB，舊明細兩欄皆為 null）。
 
 規則單一真相：後端 [InvoiceBuyerTaxIdGuard](../../Api/Common/InvoiceBuyerTaxIdGuard.cs)（四個 Handler 的 Create / Update 共用）、前端 [invoice-buyer-validator.ts](../../Admin/src/app/shared/utils/invoice-buyer-validator.ts) 的 `buyerTaxIdError`。**公司統編白名單兩處必須同步**。
