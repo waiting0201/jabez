@@ -2859,9 +2859,11 @@ safeLocal.removeItem(TOKEN_KEY);
 - **chunk 載入失敗自動重載一次**（部署當下 index.html 與 chunk 版本錯開），以 `sessionStorage` 旗標確保只重載一次、避免無窮迴圈；旗標讀寫同樣包 `try`。
 - 舊瀏覽器的 `SyntaxError` **刻意不列入自動重載條件** —— 重載也不會好，只會拖慢看到訊息的時間。
 - **開場先做瀏覽器能力探測，版本太舊直接點名 iOS 版本**（2026-09 追加）：
-  `supportsModernJs()`（`new Function('class T{static{}}')`）＋ `supportsModernCss()`（`CSS.supports('color','oklch(0 0 0)')`），
+  `supportsModernJs()`（讀取獨立 inline script 設的旗標 `window.__jabezModernJs`）＋ `supportsModernCss()`（`CSS.supports('color','oklch(0 0 0)')`），
   任一不過就**立即**顯示「您的瀏覽器版本過舊，無法執行本系統。」並把排查步驟整段換成「更新至 iOS 16.4 以上」。
-  三個重點：① 探測**必須包在 `new Function` 裡**，直接寫 `class T{static{}}` 會讓這段 inline script 自己 parse 失敗，連保底畫面都出不來；
+  三個重點：① JS 探測**必須放在另一個獨立的 inline `<script>`**（直接寫 `class T{static{}}`，成功才設旗標），寫在主保底 script 裡會讓它自己在舊瀏覽器 parse 失敗、連保底畫面都出不來；
+     **不可用 `new Function` / `eval`**：站台 CSP 的 `script-src` 沒有 `'unsafe-eval'`（2026-10 安全修補），eval 類呼叫一律丟 EvalError，
+     會把最新版 Chrome / Safari 誤判成過舊 —— 2026-12 事故：網路稍慢、Angular 超過 2.5 秒寬限期還沒畫出來時，Mac Chrome 158 跳出「瀏覽器版本過舊」；
   ② 不等 `BOOT_TIMEOUT_MS`、也不印「請重新載入」—— 重載一百次都不會好，只會讓使用者反覆重試而不知道要更新系統；
   ③ 探測條件與 build target 綁定，**日後若降 `.browserslistrc` 就必須同步放寬**（見 §15.7），否則會誤擋跑得動的使用者。
 - **保底畫面必須印出技術資訊**（`#boot-fallback-diag`：`UA` / `JS`・`CSS` 探測結果 / 第一個例外訊息，只有這三項、不含個資）：

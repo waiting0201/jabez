@@ -45,6 +45,12 @@
     </button>
   </div>
 
+  <!--
+    JS 語法探測：直接寫出 class static block，舊瀏覽器 parse 失敗時**只有這一小段**不執行，旗標就不會被設定。
+    ⚠ 不可改回 `new Function(...)`：站台 CSP 的 script-src 沒有 'unsafe-eval'，eval 類呼叫一律丟 EvalError，
+    會把最新版 Chrome / Safari 全部誤判成「版本過舊」（2026-12 事故：網路稍慢、超過寬限期就跳出過舊畫面）。
+  -->
+  <script>(function () { class T { static {} } window.__jabezModernJs = true; })();</script>
   <script>
     (function () {
       var RELOAD_FLAG = '__jabez_boot_reloaded__';
@@ -59,15 +65,16 @@
           · main.js 用到 class static initialization block（`static{...}`，Safari 16.4+）
             —— 舊版是 **parse 期就 SyntaxError**，整支 main.js 一行都不會執行
           · styles.css（Tailwind v4）用到 @property（同為 Safari 16.4+）
-        探測刻意用 `new Function`（而非直接寫 `class T{static{}}`），
-        否則這段 inline script 自己就會在舊瀏覽器 parse 失敗，連保底畫面都出不來。
+        JS 探測放在上方**獨立的** inline script（直接寫 `static{}`）並以全域旗標回報，
+        這段 script 本身不能含新語法，否則會在舊瀏覽器 parse 失敗、連保底畫面都出不來。
+        不用 `new Function`：CSP 未開 'unsafe-eval'，會被擋而誤判為過舊。
 
         ⚠ 探測條件與 build target 綁定：日後若在 `Admin/.browserslistrc` 降低目標版本
         （esbuild 會把 `static{...}` 降級），這裡必須跟著放寬，否則會把「明明跑得動」的
         使用者誤擋在門外。見 docs/frontend-design.md §15.7。
       */
       function supportsModernJs() {
-        try { new Function('class T{static{}}'); return true; } catch (e) { return false; }
+        return window.__jabezModernJs === true;
       }
       function supportsModernCss() {
         try { return !!(window.CSS && CSS.supports && CSS.supports('color', 'oklch(0 0 0)')); }
