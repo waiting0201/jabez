@@ -154,13 +154,21 @@ export function extractUniformInvoiceNo(invoiceNo: string | null | undefined): s
 
 /**
  * 依 OCR 結果決定預填的買方統編：
- * 讀不到 / 抄到賣方統編 → 空白；命中白名單 → 原值；
+ * 命中白名單 → 原值（**優先於賣方比對**：LLM 偶爾把賣方欄也填成同一組公司統編，不可因此清空）；
+ * 買方不在白名單、賣方卻是公司統編 → 視為買賣方對調，改帶賣方欄的值（公司不會向自己請款）；
+ * 讀不到 / 抄到賣方統編 → 空白；
  * 檢查碼不合且與某組僅差 1 碼、抬頭相容（手寫誤讀）→ 直接帶入該組；其餘照讀到的值帶入（由擋件訊息提示修正）。
+ *
+ * 2026-12：電子發票證明聯（「賣方NNNNNNNN　買方NNNNNNNN」並排印、無發票專用章）買方 28830371 讀對了，
+ * 欄位卻是空的、跳「請填寫買方統編」—— 原本先比對賣方、後比對白名單，買賣方被 LLM 填成同一組或對調時就被清空。
  */
 export function resolveOcrBuyerTaxId(buyerName: string, buyerTaxId: string, sellerTaxId = ''): string {
-  const taxId = normalizeTaxId(buyerTaxId);
-  if (!taxId || taxId === normalizeTaxId(sellerTaxId)) return '';
-  if (VALID_INVOICE_BUYERS.some((b) => b.taxId === taxId)) return taxId;
+  const taxId  = normalizeTaxId(buyerTaxId);
+  const seller = normalizeTaxId(sellerTaxId);
+  const isCompany = (id: string) => VALID_INVOICE_BUYERS.some((b) => b.taxId === id);
+  if (taxId && isCompany(taxId)) return taxId;
+  if (seller && isCompany(seller)) return seller;
+  if (!taxId || taxId === seller) return '';
   if (!isValidTaxIdFormat(taxId)) {
     const misread = VALID_INVOICE_BUYERS.find(
       (b) => differsByOneChar(b.taxId, taxId) && titleCompatible(b.title, buyerName),
