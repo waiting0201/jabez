@@ -861,11 +861,12 @@ dotnet ef database update               # 套用 Migration
 > 出缺勤修改範圍與職級檢查、銷假 / 改班核准時重驗日期。逐項規則見 backend-design.md §4.7。
 > 規範總表見 [docs/backend-design.md §4.7 / §9.6](docs/backend-design.md)，業務規則見 attendance-clock-rules / approval-flow / authentication。
 >
-> **發票買方統編必填（2026-12）**：請款 / 預支沖銷 / 出差請款 / 出差沖銷的明細，發票號碼為統一發票格式時，
-> 買方統編必填且須為公司 6 組統編之一，或勾「無統編」填原因（擋件，舊單不追溯）。規則單一真相後端
+> **發票買方統編檢查（2026-12；2026-12-08 改警示不擋件）**：請款 / 預支沖銷 / 出差請款 / 出差沖銷的明細，發票號碼為統一發票格式時，
+> 買方統編應為公司 6 組統編之一，空白或錯誤即反紅警示（表單即時、詳情 / 簽核頁紅字），**仍可送出**（水電帳單可能為房東名義、無公司統編）；
+> 「無統編＋原因」勾選已移除（舊單原因唯讀顯示）。規則單一真相後端
 > [Api/Common/InvoiceBuyerTaxIdGuard.cs](Api/Common/InvoiceBuyerTaxIdGuard.cs)、前端 `shared/utils/invoice-buyer-validator.ts`
 > （白名單兩處同步），畫面為共用元件 `shared/components/invoice-buyer-tax-id.ts`，見
-> [docs/business/application-forms.md §發票買方統編必填](docs/business/application-forms.md)。
+> [docs/business/application-forms.md §發票買方統編檢查](docs/business/application-forms.md)。
 >
 > **日期欄位年份防呆（2026-09）**：所有使用者填寫的日期欄位（加班日期 / 請假起迄 / 出差起迄 /
 > 預支日期與需求日 / 發票日期 / 品項日期 / 子女出生日期）限制在**今日 ±3 年**，前端以日期 input 的

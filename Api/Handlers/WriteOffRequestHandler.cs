@@ -249,7 +249,7 @@ public sealed class WriteOffRequestHandler(
 
         // 年份合理性（擋民國年誤植）
         RequestDateGuard.EnsureEach(items, i => i.InvoiceDate, "發票日期");
-        // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+        // 買方統編（2026-12）：正規化後寫入，空白 / 非公司統編僅前端警示不擋件（Common/InvoiceBuyerTaxIdGuard，2026-12-08）
         var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(items, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
         items = items.Zip(buyerTaxIds, (i, b) => i with { BuyerTaxId = b.BuyerTaxId, NoBuyerTaxIdReason = b.NoBuyerTaxIdReason }).ToArray();
 
@@ -430,7 +430,7 @@ public sealed class WriteOffRequestHandler(
 
             // 年份合理性（擋民國年誤植，比照 CreateAsync）
             RequestDateGuard.EnsureEach(items, i => i.InvoiceDate, "發票日期");
-            // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+            // 買方統編（2026-12）：正規化後寫入，空白 / 非公司統編僅前端警示不擋件（Common/InvoiceBuyerTaxIdGuard，2026-12-08）
             var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(items, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
             items = items.Zip(buyerTaxIds, (i, b) => i with { BuyerTaxId = b.BuyerTaxId, NoBuyerTaxIdReason = b.NoBuyerTaxIdReason }).ToArray();
 

@@ -1,18 +1,17 @@
 namespace Jabez.Api.Common;
 
 /// <summary>
-/// 發票「買方統編」必填與白名單檢查的**單一真相**（2026-12）。
+/// 發票「買方統編」正規化的**單一真相**（2026-12）。
 ///
-/// 【規則】明細的發票號碼抽得出標準統一發票號碼（<c>[A-Z]{2}\d{8}</c>，判定同 <see cref="InvoiceNoHelper"/>）時：
-///   · 買方統編必填，且必須是公司 6 組統編之一（<see cref="CompanyTaxIds"/>）；
-///   · 例外：發票確實未打統編（員工消費時未報統編、無從補開）→ 勾「無統編」並填原因（<see cref="NoTaxIdReasonMaxLength"/> 字內），
-///     財務於簽核頁看得到原因。
-///   發票號碼空白、或為「收據」「領據」等手打文字（抽不出發票號碼）、交通票根 → 不檢查。
+/// 【規則（2026-12-08 改為警示不擋件）】明細發票號碼抽得出標準統一發票號碼（<c>[A-Z]{2}\d{8}</c>，判定同 <see cref="InvoiceNoHelper"/>）時，
+/// 買方統編應為公司 6 組統編之一（<see cref="CompanyTaxIds"/>）；空白或不在白名單者**前端即時反紅警示、財務於詳情 / 簽核頁看得到紅字，但不擋儲存 / 送出**。
+/// 起因：水電 / 電信帳單有統一發票號碼，房東或個人名義申辦時不會有公司統編，擋件會讓這類明細送不出去。
+/// 原「無統編＋原因」例外同時移除：新寫入一律存 null，DB 欄位保留供舊單唯讀顯示。
 ///
-/// 【範圍】請款 / 預支沖銷 / 出差請款 / 出差沖銷四張明細表的 Create / Update 共用（與 <see cref="InvoiceUniquenessChecker"/> 同一組入口）。
-/// 舊單不追溯：已送出的歷史單不重驗；舊草稿 / 退回單重新編輯儲存時才會被要求補填。
+/// 本類別只做正規化（全形轉半形、只留數字、最多 8 碼），不丟例外。
+/// 發票號碼空白、或為「收據」「領據」等手打文字（抽不出發票號碼）、交通票根 → 只保留公司統編。
 ///
-/// 只比對統編、不比對抬頭：抬頭交給前端 OCR 提醒（形近字 / 缺字誤判太多，不適合擋件）。
+/// 【範圍】請款 / 預支沖銷 / 出差請款 / 出差沖銷四張明細表的 Create / Update 共用。
 /// ⚠ 白名單與前端 <c>Admin/src/app/shared/utils/invoice-buyer-validator.ts</c> 的 <c>VALID_INVOICE_BUYERS</c> 必須同步。
 /// </summary>
 public static class InvoiceBuyerTaxIdGuard
@@ -28,14 +27,11 @@ public static class InvoiceBuyerTaxIdGuard
         ["54968007"] = "樂樂院子創新有限公司",
     };
 
-    /// <summary>「無統編」原因長度上限（與 DB 欄位長度一致）。</summary>
-    public const int NoTaxIdReasonMaxLength = 200;
-
     /// <summary>檢查通過後要寫入 DB 的值。</summary>
     public sealed record Resolved(string? BuyerTaxId, string? NoBuyerTaxIdReason);
 
     /// <summary>
-    /// 逐列檢查並回傳正規化後的值（順序與輸入相同）；不合規丟 400（訊息點名第幾列與發票號碼）。
+    /// 逐列正規化（順序與輸入相同），不丟例外。<paramref name="noTaxIdReason"/> 已停用（2026-12-08 移除「無統編」），保留參數免改四個呼叫點。
     /// </summary>
     public static List<Resolved> EnsureEach<T>(
         IReadOnlyList<T> items,
@@ -45,39 +41,21 @@ public static class InvoiceBuyerTaxIdGuard
     {
         var result = new List<Resolved>(items.Count);
         for (var i = 0; i < items.Count; i++)
-            result.Add(Resolve(i + 1, invoiceNo(items[i]), buyerTaxId(items[i]), noTaxIdReason(items[i])));
+            result.Add(Resolve(invoiceNo(items[i]), buyerTaxId(items[i])));
         return result;
     }
 
-    private static Resolved Resolve(int rowNo, string? invoiceNo, string? rawTaxId, string? rawReason)
+    private static Resolved Resolve(string? invoiceNo, string? rawTaxId)
     {
-        var taxId  = NormalizeTaxId(rawTaxId);
-        var reason = string.IsNullOrWhiteSpace(rawReason) ? null : rawReason.Trim();
+        var taxId = NormalizeTaxId(rawTaxId);
 
-        var invoiceKey = InvoiceNoHelper.ExtractUniformInvoiceNo(invoiceNo);
-        if (invoiceKey is null)
+        if (InvoiceNoHelper.ExtractUniformInvoiceNo(invoiceNo) is null)
         {
-            // 非統一發票（收據 / 票根 / 空白）：不要求；有填且為公司統編才保留，原因一律不存
+            // 非統一發票（收據 / 票根 / 空白）：有填且為公司統編才保留
             return new Resolved(taxId is not null && CompanyTaxIds.ContainsKey(taxId) ? taxId : null, null);
         }
 
-        var label = $"第 {rowNo} 列（發票 {invoiceKey}）";
-
-        if (reason is not null)
-        {
-            if (reason.Length > NoTaxIdReasonMaxLength)
-                throw AppException.BadRequest($"{label}：「無統編」原因請在 {NoTaxIdReasonMaxLength} 字以內。");
-            return new Resolved(null, reason);
-        }
-
-        if (taxId is null)
-            throw AppException.BadRequest(
-                $"{label}：請填寫買方統編；若發票未打統編，請勾選「無統編」並填寫原因。");
-
-        if (!CompanyTaxIds.ContainsKey(taxId))
-            throw AppException.BadRequest(
-                $"{label}：買方統編「{taxId}」不是公司統編，請確認發票抬頭（公司統編：{string.Join("、", CompanyTaxIds.Keys)}）。");
-
+        // 統一發票：照填寫的值存（空白 / 非公司統編僅由前端警示，不擋件）
         return new Resolved(taxId, null);
     }
 
@@ -89,6 +67,7 @@ public static class InvoiceBuyerTaxIdGuard
             .Select(c => c is >= '０' and <= '９' ? (char)(c - '０' + '0') : c)
             .Where(char.IsAsciiDigit)
             .ToArray());
-        return digits.Length == 0 ? null : digits;
+        if (digits.Length == 0) return null;
+        return digits.Length > 8 ? digits[..8] : digits;
     }
 }

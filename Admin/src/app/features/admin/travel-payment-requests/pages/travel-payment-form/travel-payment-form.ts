@@ -10,7 +10,7 @@ import {convertHeicIfNeeded, heicFailedMessage} from '@shared/utils/heic';
 import {TravelPaymentRequestService} from '../../services/travel-payment-request.service';
 import {PaymentRequestService, OcrItem} from '../../../payment-requests/services/payment-request.service';
 import {
-  buyerTaxIdPayload, invoiceBuyerTaxIdValidator, resolveOcrBuyerTaxId, validateInvoiceBuyer,
+  buyerTaxIdPayload, resolveOcrBuyerTaxId, validateInvoiceBuyer,
 } from '../../../../../shared/utils/invoice-buyer-validator';
 import {InvoiceBuyerTaxId} from '../../../../../shared/components/invoice-buyer-tax-id';
 import {ProjectService} from '../../../projects/services/project.service';
@@ -552,10 +552,9 @@ export class TravelPaymentForm implements OnInit {
       previewUrl:  [previewUrl],
       fileUrl:     [fileUrl],
       sortOrder:   [sortOrder],
-      // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因；規則見 invoiceBuyerTaxIdValidator
+      // 買方統編（2026-12；2026-12-08 改警示不擋件，見 invoice-buyer-validator.ts）；noBuyerTaxIdReason 僅供舊單唯讀顯示
       buyerTaxId:         [buyerTaxId],
-      noBuyerTaxId:       [!!noBuyerTaxIdReason],
       noBuyerTaxIdReason: [noBuyerTaxIdReason],
-    }, { validators: invoiceBuyerTaxIdValidator });
+    });
   }
 }
