@@ -58,6 +58,9 @@ public static class PermissionCodes
     public const string PayrollRead                 = "payroll:read";
     // 員工管理的薪資欄位級權限（取代原本借用 payroll:read）：進得了員工管理不等於看得到薪資
     public const string UsersSalaryRead             = "users:salary-read";
+    // 例外：允許修改「自己的」薪資（2026-12）。一般持 users:write 者改自己的薪資會被 UserHandler.EnsureSelfEditAllowed
+    // 擋下（防止自行調薪），此碼只開給負責薪資維護、且需自行輸入本人薪資的 HR；需同時持 users:salary-read 才生效。
+    public const string UsersSalarySelfWrite        = "users:salary-self-write";
     public const string PayrollWrite                = "payroll:write";
     public const string ReportsOvertimeRead           = "reports-overtime:read";
     // 加班報表的「加班費金額」欄為薪資性資訊（依核准當下底薪試算），

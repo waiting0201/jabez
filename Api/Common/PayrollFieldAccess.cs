@@ -24,6 +24,20 @@ public static class PayrollFieldAccess
     }
 
     /// <summary>
+    /// 是否可修改「自己的」薪資（Tab1 薪資欄 / Tab2 薪資調整歷史）：Superadmin 全通過，
+    /// 否則須同時持 users:salary-read 與例外碼 users:salary-self-write。
+    /// 預設不可 —— 否則持 users:write 者可替自己調薪（2026-10 安全修補第二輪）；例外碼只開給需自行輸入本人薪資的 HR。
+    /// 僅在「操作對象＝自己」時才需要判斷；改別人的薪資只看 <see cref="CanSeeSalary"/>。
+    /// </summary>
+    public static bool CanEditOwnSalary(ClaimsPrincipal user)
+    {
+        if (string.Equals(user.FindFirst("is_superadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return CanSeeSalary(user)
+            && user.FindAll("permissions").Any(c => c.Value == PermissionCodes.UsersSalarySelfWrite);
+    }
+
+    /// <summary>
     /// 抹除 UserDto 的 8 個薪資欄位（回 null 而非 403，前端據此隱藏即可）。
     /// SendPaySlip（布林旗標）與 CompensatoryOpeningHours（時數）不含金額，刻意保留。
     /// </summary>

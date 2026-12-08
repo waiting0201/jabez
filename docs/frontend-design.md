@@ -2663,6 +2663,8 @@ readonly canSeeAmount = inject(AuthService).hasPermission('reports-overtime:amou
 const SALARY_CONTROLS = ['baseSalary', 'mealAllowance', /* … */] as const;
 
 readonly canSeeSalary = this.authService.hasPermission('users:salary-read');
+// 編輯自己時另有 ownSalaryLocked（2026-12）：canSeeSalary 且 對象＝本人 且 無 users:salary-self-write → disable SALARY_CONTROLS、
+// Tab2 薪資調整歷史以 <fieldset [disabled]> 鎖住並不送 salaryAdjustmentRecords，兩處顯示「不可修改自己的薪資」提示
 ```
 
 1. **模板用 `@if` 包整段**。`@if` 不產生 DOM 節點，被包住的 `col-*` 直接從 `row g-3` 的 grid flow 消失，排版不受影響 —— 不需要調整 colspan 之類的補償。

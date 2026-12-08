@@ -73,6 +73,11 @@ export class UserForm implements OnInit {
    * 亦會抹除這些欄位並拒絕寫入 —— 前端隱藏只是視覺層（縱深防禦）。
    */
   readonly canSeeSalary = this.authService.hasPermission('users:salary-read');
+  /**
+   * 編輯「自己」時薪資唯讀（2026-12）：非 Superadmin 不可改自己的薪資（後端 UserHandler / EmployeeProfileHandler 同一道 gate），
+   * 例外碼 users:salary-self-write 放行。看得到薪資（canSeeSalary）才有意義，故只在 canSeeSalary 時成立。
+   */
+  readonly ownSalaryLocked = signal(false);
   sending      = signal(false);
   printing     = signal(false);
   roles        = signal<Role[]>([]);
@@ -281,6 +286,12 @@ export class UserForm implements OnInit {
     this.userId = this.route.snapshot.paramMap.get('id') ?? '';
     if (this.userId) {
       this.isEdit = true;
+      if (this.canSeeSalary
+          && this.authService.currentUser()?.id === this.userId
+          && !this.authService.hasPermission('users:salary-self-write')) {
+        this.ownSalaryLocked.set(true);
+        SALARY_CONTROLS.forEach(n => this.form.get(n)!.disable({emitEvent: false}));
+      }
       this.userService.getAnnualLeave(this.userId).subscribe({
         next: q => this.annualLeave.set(q),
         error: () => this.annualLeave.set(null),
@@ -1417,7 +1428,7 @@ export class UserForm implements OnInit {
 
     // 薪資欄位級權限：disabled 控制項本就不在 form.value，這裡再明確剔除一次。
     // 薪資屬安全相關，不倚賴 Angular 的隱含行為（後端 UserHandler 亦有同一道 gate）。
-    if (!this.canSeeSalary) {
+    if (!this.canSeeSalary || this.ownSalaryLocked()) {
       for (const k of SALARY_CONTROLS) delete payload[k];
     }
 
@@ -1596,7 +1607,8 @@ export class UserForm implements OnInit {
 
     // 薪資調整歷史：無權限時整個 key 不送（後端為整批替換，送 [] 會把既有薪資歷史刪光；
     // 後端收到 undefined 視為「不變更」）。
-    if (this.canSeeSalary) profilePayload.salaryAdjustmentRecords = salaries;
+    // 編輯自己且無例外碼：同樣不送（後端亦會忽略），避免改了自己的薪資歷史卻同步回底薪。
+    if (this.canSeeSalary && !this.ownSalaryLocked()) profilePayload.salaryAdjustmentRecords = salaries;
 
     this.profileService.upsert(userId, profilePayload, {
       idCardFront:                 this.idCardFrontFile(),

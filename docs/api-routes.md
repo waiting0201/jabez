@@ -27,7 +27,7 @@
 | GET | `/users/lookup` | **輕量端點**：免 `users:read`，回 `{id, name, jobTitleId, status, departmentId, jobTitleLevel}`，供指定審核者下拉與「部門最高層級」判定（`jobTitleLevel` 數字越小越高） |
 | POST | `/users` | 新增使用者。**欄位級權限**：無 `users:salary-read` 者送的薪資欄一律忽略（存為 null），回應 DTO 亦抹除。**自訂上下班時段**（2026-09-30，新增 / 更新共用）：`hasCustomWorkHours=true` 時 `customWorkStartTime` / `customWorkEndTime`（HH:mm）必填，上班 07:00–12:00、下班 15:00–22:00 且晚於上班（2026-11-02 放寬，範圍跟隨 `AttendanceReminderCron` 台北 07:00–21:59），否則 400；未勾選寫 null |
 | GET | `/users/{id}` | 取得單一使用者。**欄位級權限**：同 `GET /users`，無 `users:salary-read` 者薪資欄回 `null` |
-| PUT/PATCH | `/users/{id}` | 更新使用者。**欄位級權限**：無 `users:salary-read` 者的薪資欄寫入一律忽略（既有值不變，不回 403），回應 DTO 亦抹除 |
+| PUT/PATCH | `/users/{id}` | 更新使用者。**欄位級權限**：無 `users:salary-read` 者的薪資欄寫入一律忽略（既有值不變，不回 403），回應 DTO 亦抹除。**改自己**（非 Superadmin）：薪資欄有實質變更回 403，除非另持 `users:salary-self-write`（2026-12） |
 | DELETE | `/users/{id}` | 刪除使用者 |
 | GET | `/users/{id}/annual-leave` | 該員特休（本年度天數 / 已使用，2026-11-24，員工管理「入職日」旁顯示）：回傳同 `/leave-requests/annual-quota`，權限 `users:read` |
 | POST | `/users/{id}/send-credentials` | 寄送帳號通知信並設置 `MustChangePassword = true`（預設密碼為生日 yyyyMMdd） |
@@ -404,7 +404,7 @@
 | Method | Path | 說明 |
 |--------|------|------|
 | GET | `/users/{id}/profile` | 取得員工人事資料卡（EmployeeProfile + 9 張子表）。Profile 不存在時回傳預設空殼。**欄位級權限**：無 `users:salary-read` 者 `salaryAdjustmentRecords` 回 `[]`，其餘 8 張子表照常 |
-| PUT | `/users/{id}/profile` | 整批更新員工人事資料卡（multipart：`payload` JSON + `idCardFront` / `idCardBack` / `highestEducationProof` / `bankBookImage` / `bankBookImage2` 檔案 + `removeIdCardFront` / `removeIdCardBack` / `removeHighestEducationProof` / `removeBankBook` / `removeBankBook2` 旗標；兩張存摺封面對應第一 / 第二銀行帳戶，blob 命名 `{userId}_passbook{ext}` / `{userId}_passbook2{ext}`）。9 張子表整批替換；薪資調整紀錄會自動同步「最新生效底薪」回 `User.BaseSalary`。**欄位級權限**：`salaryAdjustmentRecords` 為**條件式**整批替換 —— 缺 `users:salary-read` 或 payload 省略該 key（`null`）時整段跳過（既有薪資歷史不刪不改、也不做 User 同步）；送 `[]` 才是清空 |
+| PUT | `/users/{id}/profile` | 整批更新員工人事資料卡（multipart：`payload` JSON + `idCardFront` / `idCardBack` / `highestEducationProof` / `bankBookImage` / `bankBookImage2` 檔案 + `removeIdCardFront` / `removeIdCardBack` / `removeHighestEducationProof` / `removeBankBook` / `removeBankBook2` 旗標；兩張存摺封面對應第一 / 第二銀行帳戶，blob 命名 `{userId}_passbook{ext}` / `{userId}_passbook2{ext}`）。9 張子表整批替換；薪資調整紀錄會自動同步「最新生效底薪」回 `User.BaseSalary`。**欄位級權限**：`salaryAdjustmentRecords` 為**條件式**整批替換 —— 缺 `users:salary-read` 或 payload 省略該 key（`null`）時整段跳過（既有薪資歷史不刪不改、也不做 User 同步）；送 `[]` 才是清空。**改自己**且無 `users:salary-self-write`（非 Superadmin）：`salaryAdjustmentRecords` 一律當「不變更」（2026-12） |
 
 > 員工要查看**自己**的人事資料卡（唯讀，免 `users:read`）改走 [`/me/profile` + `/me/user` + `/me/files`](#當前使用者聚合資訊me)（避免管理權限強加到一般員工）。
 

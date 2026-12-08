@@ -176,6 +176,13 @@
                 </div>
                 <!-- 薪資與勞健保：欄位級權限 users:salary-read（@if 不產生 DOM 節點，row g-3 排版不受影響） -->
                 @if (canSeeSalary) {
+                  @if (ownSalaryLocked()) {
+                    <div class="col-12">
+                      <div class="alert alert-warning py-2 small mb-0">
+                        <span>不可修改自己的薪資，請由其他具薪資權限的同仁協助輸入。</span>
+                      </div>
+                    </div>
+                  }
                   <div class="col-12 col-md-4">
                     <label class="form-label fw-500">底薪</label>
                     <div class="input-group">
@@ -1300,9 +1307,17 @@
                   <!-- 薪資調整歷史（欄位級權限：users:salary-read） -->
                   @if (canSeeSalary) {
                     <div class="fw-600 mb-2 text-[--text-secondary]">薪資調整歷史</div>
-                    <div class="alert alert-info py-2 small mb-3">
-                      新增 / 編輯紀錄並儲存後，最新生效紀錄（≤ 今日）的底薪、伙食費會自動同步至員工基本資料的對應欄位。
-                    </div>
+                    @if (ownSalaryLocked()) {
+                      <div class="alert alert-warning py-2 small mb-3">
+                        <span>不可修改自己的薪資調整歷史，請由其他具薪資權限的同仁協助輸入。</span>
+                      </div>
+                    } @else {
+                      <div class="alert alert-info py-2 small mb-3">
+                        新增 / 編輯紀錄並儲存後，最新生效紀錄（≤ 今日）的底薪、伙食費會自動同步至員工基本資料的對應欄位。
+                      </div>
+                    }
+                    <!-- 編輯自己且無例外碼：原生 fieldset disabled 一次鎖住表格內 input 與新增 / 刪除鈕（存檔時本就不送此區） -->
+                    <fieldset [disabled]="ownSalaryLocked()">
                     <div class="table-responsive mb-3">
                       <table class="table table-sm align-middle mb-0">
                         <thead class="table-light">
@@ -1347,6 +1362,7 @@
                       <svg class="sa-icon me-1"><use href="/assets/icons/sprite.svg#plus"></use></svg>
                       新增薪資紀錄
                     </button>
+                    </fieldset>
                   }
 
                   <!-- 離職資訊 -->
