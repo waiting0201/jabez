@@ -191,7 +191,7 @@
                       <input type="number" class="form-control" formControlName="laborInsuranceOverride"
                              [placeholder]="laborInsurance() !== null ? (laborInsurance() | number:'1.0-0') + '（級距預設）' : '—'">
                     </div>
-                    <div class="text-muted small mt-1">留空則使用級距表預設值</div>
+                    <div class="text-muted small mt-1">依全薪對應級距；留空則使用級距表預設值</div>
                   </div>
                   <!-- 勞退自提：員工自願提撥比例（%），直接影響實領薪水扣款 -->
                   <div class="col-12 col-md-4">
@@ -202,7 +202,10 @@
                       <span class="input-group-text">%</span>
                     </div>
                     @if (estimatedLaborPensionDeduction !== null) {
-                      <div class="text-muted small mt-1">預估每月扣款：NT$ {{ estimatedLaborPensionDeduction | number:'1.0-0' }}</div>
+                      <div class="text-muted small mt-1">
+                        預估每月扣款：NT$ {{ estimatedLaborPensionDeduction | number:'1.0-0' }}
+                        @if (bracketSalary(); as bs) {（級距 {{ bs | number:'1.0-0' }}）}
+                      </div>
                     } @else {
                       <div class="text-muted small mt-1">依台灣勞退條例，僅能以整數 1% 為級距，上限 6%</div>
                     }
@@ -218,7 +221,7 @@
                       <input type="number" class="form-control" formControlName="healthInsuranceOverride"
                              [placeholder]="healthInsurance() !== null ? (healthInsurance() | number:'1.0-0') + '（級距預設）' : '—'">
                     </div>
-                    <div class="text-muted small mt-1">留空則使用級距表預設值</div>
+                    <div class="text-muted small mt-1">依全薪對應級距；留空則使用級距表預設值</div>
                   </div>
                   <div class="col-12 col-md-4">
                     <label class="form-label fw-500">伙食費</label>
@@ -237,6 +240,16 @@
                       <input type="number" class="form-control" formControlName="overtimePay" placeholder="例如：0" min="0">
                     </div>
                     <div class="text-muted small mt-1">勾選＝薪資明細列出此項；未勾選僅隱藏，金額仍計入實領</div>
+                  </div>
+                  <!-- 全薪：底薪 + 伙食費 + 加班費(免稅) 自動加總（唯讀、不入庫），勞健保 / 勞退級距與加班費時薪依此計算 -->
+                  <div class="col-12 col-md-4">
+                    <label class="form-label fw-500">全薪</label>
+                    <div class="input-group">
+                      <span class="input-group-text">NT$</span>
+                      <input type="text" class="form-control bg-light" readonly tabindex="-1"
+                             [value]="fullSalary | number:'1.0-0'">
+                    </div>
+                    <div class="text-muted small mt-1">底薪 + 伙食費 + 加班費(免稅)；勞健保、勞退級距與加班費時薪依此計算</div>
                   </div>
                   <!-- 2 種加給：自動同步自最新生效 SalaryAdjustmentRecord，亦可手動覆寫 -->
                   <div class="col-12 col-md-4">

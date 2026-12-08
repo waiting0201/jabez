@@ -329,15 +329,19 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             // 原始底薪推算的日薪為基準，避免留停按比例後又被重複折減一次。
             decimal dailySalary    = Math.Round(baseSalary / 30m, 0);
 
+            // 全薪（底薪 + 伙食費 + 加班費(免稅)，2026-12，單一真相 FullSalary）：勞健保 / 勞退級距與時薪的基礎。
+            // 刻意在育嬰折減前算好 —— 投保級距與時薪都不隨留停少領而降低。日薪仍以底薪計（上一行）。
+            decimal fullSalary     = FullSalary.Of(baseSalary, mealAllowance, overtimePay);
+
             // 上月國定假日出勤天數（打卡 ∪ 已核准加班單，已依日期去重）。
             // 提早取出是因為下方「整月留停是否整列剔除」要看它 —— 漏看會讓整月留停卻在
             // 國定假日出勤過的人整列消失，該筆加倍工資憑空不見。
             int publicHolidayWorkDays = publicHolidayDaysMap.TryGetValue((Guid)emp.EmployeeId, out var phd) ? phd : 0;
 
             // 上月到期、仍未休完的補休 lot（見下方 netSalary；同樣提早取出供留停判定）。
-            // 時薪與加班費同一支公式（ROUND(底薪 ÷ 240, 2)），刻意不沿用 dailySalary ÷ 8
-            //（後者已先 ROUND 到整數元，再除 8 會繼承取整誤差）。
-            // 底薪取**折減前**的值 —— 這批時數是過去半年賺得的，不該因為結算當月剛好在育嬰留停而縮水。
+            // 時薪與加班費同一支公式（ROUND(全薪 ÷ 240, 2)），刻意不沿用 dailySalary ÷ 8
+            //（後者已先 ROUND 到整數元，再除 8 會繼承取整誤差；且日薪以底薪計）。
+            // 全薪取**折減前**的值 —— 這批時數是過去半年賺得的，不該因為結算當月剛好在育嬰留停而縮水。
             decimal compSettlementHours  = 0m;
             decimal compSettlementAmount = 0m;
             string? compSettlementNote   = null;
@@ -345,7 +349,7 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             {
                 compSettlementHours  = cs.Item1;
                 compSettlementAmount = Math.Round(
-                    cs.Item2 * OvertimePayCalculator.HourlyRate(baseSalary),
+                    cs.Item2 * OvertimePayCalculator.HourlyRate(fullSalary),
                     0, MidpointRounding.AwayFromZero);
                 compSettlementNote   = CompensatoryLotService.SettlementLabel(cs.Item3);
             }
@@ -363,10 +367,10 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             // 不折減的項目：勞健保（續保者仍須繳全額）、勞退自提、加班費與假日津貼（本就是實績金額）。
             decimal parentalLeaveDays = parentalDaysMap.TryGetValue((Guid)emp.EmployeeId, out var pld) ? pld : 0m;
 
-            // 投保／提繳基準：恆為折減前的底薪。留停續保者的投保薪資不會因當月少領而降級，
-            // 若用折減後的底薪查級距，會連帶把勞健保也「按比例」少扣（例：底薪 60000 折成 8000
+            // 投保／提繳基準：恆為折減前的全薪（2026-12 由底薪改為全薪）。留停續保者的投保薪資不會因當月少領而降級，
+            // 若用折減後的薪資查級距，會連帶把勞健保也「按比例」少扣（例：底薪 60000 折成 8000
             // 會掉到最低級距 29500），與「勞健保不折減」的規則相違。勞退自提同理。
-            decimal insuredBaseSalary = baseSalary;
+            decimal insuredSalary = fullSalary;
 
             if (parentalLeaveDays > 0)
             {
@@ -396,8 +400,8 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             decimal publicHolidayDoublePay = dailySalary * publicHolidayWorkDays;
 
 
-            // 查找級距：第一個 SalaryBracket >= 投保底薪的級距，若無則取最高級距
-            var bracket = brackets.FirstOrDefault(b => (decimal)b.SalaryBracket >= insuredBaseSalary)
+            // 查找級距：第一個 SalaryBracket >= 投保全薪的級距，若無則取最高級距
+            var bracket = brackets.FirstOrDefault(b => (decimal)b.SalaryBracket >= insuredSalary)
                        ?? brackets.LastOrDefault();
 
             decimal baseHealthIns = bracket is not null ? (decimal)bracket.HealthInsuranceEmployee : 0m;
@@ -407,7 +411,7 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             decimal overrideHealth = (decimal?)emp.HealthInsuranceOverride ?? baseHealthIns;
             decimal overrideLabor  = (decimal?)emp.LaborInsuranceOverride  ?? fullLaborIns;
 
-            // 勞退自提率（%，非覆寫、無 lookup，直接乘底薪算扣款）
+            // 勞退自提率（%，非覆寫；扣款＝全薪對應級距 × 自提率，見下方 laborPensionSelfDeduction）
             decimal? laborPensionRate = (decimal?)emp.LaborPensionSelfContributionRate;
 
             // 健保眷屬加成：健保費 × (1 + min(眷屬人數, 3))
@@ -473,9 +477,10 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             decimal disasterUnpaidDays = disasterDaysMap.TryGetValue(empId, out var dud) ? dud : 0m;
             decimal disasterDeduction  = DisasterPayDeduction.Amount(dailySalary, disasterUnpaidDays);
 
-            // 勞退自提扣款 = 提繳底薪 × 自提率%，四捨五入至整數（比照勞健保費公式）
-            // 用 insuredBaseSalary：留停當月的提繳基準同樣不隨少領而降低
-            decimal laborPensionSelfDeduction = Math.Round(insuredBaseSalary * (laborPensionRate ?? 0m) / 100m, 0);
+            // 勞退自提扣款 = 全薪對應級距 × 自提率%，四捨五入至整數（2026-12 由「底薪 × 自提率」改為查級距）
+            // 級距與勞健保同一筆（用 insuredSalary 查，留停當月不隨少領而降低）；級距表為空時退回全薪本身
+            decimal pensionBase = bracket is not null ? (decimal)bracket.SalaryBracket : insuredSalary;
+            decimal laborPensionSelfDeduction = Math.Round(pensionBase * (laborPensionRate ?? 0m) / 100m, 0);
 
             decimal netSalary = baseSalary + mealAllowance + overtimePay + calcOvertimePay
                               + otherAllow + adjDiff

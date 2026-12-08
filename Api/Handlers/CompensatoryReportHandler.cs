@@ -94,9 +94,11 @@ public sealed class CompensatoryReportHandler(
             if (earned == 0m && e.PeriodUsedHours == 0m && available == 0m
                 && annualTotal == 0 && annualUsed == 0m) continue;
 
-            // 金額只在總額捨入一次（比照 OvertimePayCalculator.Calculate）；底薪未設定者無從換算
-            decimal? amount = canSeeAmount && e.BaseSalary is > 0m
-                ? Math.Round(weighted * OvertimePayCalculator.HourlyRate(e.BaseSalary.Value), 0, MidpointRounding.AwayFromZero)
+            // 金額只在總額捨入一次（比照 OvertimePayCalculator.Calculate）；時薪基礎＝全薪（2026-12），
+            // 薪資未設定者無從換算
+            decimal fullSalary = FullSalary.Of(e.BaseSalary, e.MealAllowance, e.OvertimePay);
+            decimal? amount = canSeeAmount && fullSalary > 0m
+                ? Math.Round(weighted * OvertimePayCalculator.HourlyRate(fullSalary), 0, MidpointRounding.AwayFromZero)
                 : null;
 
             rows.Add(new CompensatoryReportRowDto(

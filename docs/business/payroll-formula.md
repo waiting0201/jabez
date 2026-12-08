@@ -9,7 +9,12 @@
 > 第 12 條的三值日別）在切換日之前恆為 0 / 恆為舊行為。**加班時數上限（4 / 12 小時）例外**：
 > 該上限與切換日無關，舊制（切換日之前）沿用相同數字，2026-09 起兩制皆已改為擋件（見第 12 條）。
 
-1. **日薪** = 底薪 ÷ 30（四捨五入至整數）
+0. **全薪**（2026-12 新增）= 底薪 + 伙食費 + 加班費(免稅)（`User.BaseSalary + MealAllowance + OvertimePay`）
+   - 單一真相 [Api/Common/FullSalary.cs](../../Api/Common/FullSalary.cs)，**不入庫**（純衍生值）；員工管理 Tab1 薪資區顯示唯讀「全薪」欄（前端 `user-form.ts` 的 `fullSalary` 同一公式，兩處須同步）。
+   - 用途：**勞保 / 健保級距 lookup、勞退自提提繳級距**（第 3、4、11 條）與**加班類時薪**（第 12 條加班費、第 14 條補休未休完津貼、補休總表金額）。
+   - ⚠️ **日薪仍以底薪計**（第 1 條）：請假 / 颱風假扣薪、假日津貼、國定假日 / 加倍工資日加發一日薪皆不受影響（2026-12 業務決議）。
+   - 薪資即時重算、無月結快照 → 查詢歷史月份時勞健保 / 勞退 / 補休津貼亦以新規則重算；已核准加班單的 `OvertimePayAmount` 快照不追溯，待下次結算（打加班結束卡 / 改出缺勤）才以全薪重算。
+1. **日薪** = 底薪 ÷ 30（四捨五入至整數；**不用全薪**）
 2. **假日津貼** = 日薪 × 假日執行活動天數（**上個月**歸月：以已核准假日執行活動申請的 `EndDate` 所屬月份歸月，獎金計入次月薪資。例：3 月活動 → 4 月薪資；跨月活動（如 3/30~4/2）EndDate=4/2 歸 4 月 → 5 月薪資）
    - **領津貼的人＝`TravelRequestParticipants` 清單上的人**，每人領 `COALESCE(TravelRequestParticipant.HolidayDays, TravelRequest.HolidayDays)` — 有勾選個人參與日期者領「勾選日期中屬假日者的**時段權重總和**」（全天 1.0 / 上半天 0.5 / 下半天 0.5，Submit 時快照至 `decimal(5,1)`）；未勾選（NULL）＝全程參與，沿用整單天數。清單為空＝該單無人領津貼。
    - **申請人不會自動計入（2026-09 改）**：要領津貼就得把自己加進參與執行人員清單（表單人員下拉本來就含自己），屆時比照一般參與者，可逐日勾選與半天。
@@ -17,8 +22,8 @@
      - 影響歷史：薪資為即時重算、無月結快照，故過去月份會跟著變。既有單以 [`Api/Data/Scripts/08-backfill-holiday-travel-applicant-participant.sql`](../../Api/Data/Scripts/08-backfill-holiday-travel-applicant-participant.sql) 把未列入清單的申請人補成參與者（全程參與，金額不變）；已列入者則由雙倍回正為單份。
    - 跨月活動不依個人參與日期拆月，一律以整單 `EndDate` 歸月。
    - **中點捨入**：天數可為 0.5 的倍數，奇數日薪 × .5 天必然落在 `.5` 中點，故金額一律 `Math.Round(日薪 × 天數, 0, MidpointRounding.AwayFromZero)`（`Math.Round` 預設是銀行家捨入，會少 1 元）。[PayrollReadService](../../Api/Services/Dapper/PayrollReadService.cs) 與簽核台預估 [PaymentRequestReadService.BuildHolidayAllowances](../../Api/Services/Dapper/PaymentRequestReadService.cs) 兩處須一致。
-3. **勞保費** = `User.LaborInsuranceOverride ?? lookupBracket(底薪).EmployeeLabor`（覆寫優先；無覆寫則查級距表向上取最近級距）
-4. **健保費** = `(User.HealthInsuranceOverride ?? lookupBracket(底薪).EmployeeHealth) × (1 + min(健保眷屬數, 3))`（覆寫優先；眷屬上限 3 口，第 4 口起不再加；眷屬數來自 `HealthInsuranceDependents` 表）
+3. **勞保費** = `User.LaborInsuranceOverride ?? lookupBracket(全薪).EmployeeLabor`（2026-12 由底薪改全薪；覆寫優先；無覆寫則查級距表向上取最近級距）
+4. **健保費** = `(User.HealthInsuranceOverride ?? lookupBracket(全薪).EmployeeHealth) × (1 + min(健保眷屬數, 3))`（覆寫優先；眷屬上限 3 口，第 4 口起不再加；眷屬數來自 `HealthInsuranceDependents` 表）
 5. **事假扣薪** = 日薪 × 事假天數（按天數扣除全額薪資）
 6. **病假扣薪** = 日薪 × 0.5 × 病假天數（按天數扣除半薪）
 7. **生理假扣薪** = 日薪 × 0.5 × 生理假天數（按天數扣除半薪）
@@ -32,7 +37,7 @@
    - `留停天數 ≥ 當月天數` **且當月無其他應發／扣項**（加班費、上月假日津貼、`PayrollAdjustment` 其他加項／扣項皆為 0）→ **整月留停，該員工不產生薪資列**。有其中任一項仍會出單（底薪與加給折為 0），避免已賺得的金額憑空消失、且不計入月合計。
    - 折減率 `workRatio = max(0, 1 − 留停天數 ÷ 30)`，**底薪 + 伙食費 + 2 種加給**乘上此比例。與事假等無薪假的「日薪 × 天數」**完全等價**（日薪即底薪 ÷ 30）。
    - ⚠️ 刻意**不用**「(當月天數 − 留停天數) ÷ 30」：31 天的月份請 1 天留停時該式為 30/30 = 1，會完全不折減，「不支薪」形同無效。
-   - **不折減**：勞保費、健保費（續保者仍繳全額）、勞退自提、加班費、假日津貼。實作上另存 `insuredBaseSalary`（折減前底薪）供**級距 lookup 與勞退自提**使用 —— 若用折減後底薪查級距會掉到低級距，等於把保費也按比例少扣。
+   - **不折減**：勞保費、健保費（續保者仍繳全額）、勞退自提、加班費、假日津貼。實作上另存 `insuredSalary`（折減前**全薪**，2026-12 前為底薪）供**級距 lookup 與勞退自提**使用 —— 若用折減後薪資查級距會掉到低級距，等於把保費也按比例少扣。
    - `dailySalary` 在折減前先算好，避免事假 / 病假等扣薪被雙重折減。
    - ⚠️ **實領可能為負數**：在職天數少但保費全額時，差額即員工**應補繳的保費**。薪資編輯頁與薪資明細信皆顯示警示，提醒人事另行收取或辦理個人負擔部分遞延繳納（最長 3 年），勿直接寄送明細。系統**不做遞延帳**。
    - 詳見 [leave-rules.md §育嬰留職停薪規則](leave-rules.md#育嬰留職停薪規則2026-08-新增)。
@@ -43,9 +48,10 @@
    - **假日執行活動天數 / 假日津貼自 2026-12 薪資月份起不顯示**（假日執行活動已於四週彈性工時切換後退場，最後一批 10 月活動歸屬 11 月薪資）：明細卡、薪資清單欄與總計卡、Excel 兩欄、個人資訊、薪資信皆隱藏；該月仍有人有假日津貼時照常顯示（防呆，避免藏起實際發放的金額）。判定單一真相 `PayrollReadService.HolidayAllowanceHiddenFrom`，經 `EmployeePayrollDto.ShowHolidayAllowance` / `MonthlyPayrollDto.ShowHolidayAllowance` 帶給前端。
    - **加班費（加班申請）** 見第 12 條 —— 與 `User.OvertimePay`（人事手填的固定月額）**併存、不取代**，兩者是不同來源的兩筆錢，薪資單分列兩行。
    - 底薪與加給若當月有育嬰留停，已為折減後的金額（見第 9 條）。
-11. **勞退自提扣款** = 提繳底薪 × `User.LaborPensionSelfContributionRate`（%，0~6 整數，員工自願提撥）÷ 100（四捨五入至整數）
+11. **勞退自提扣款** = `lookupBracket(全薪).SalaryBracket` × `User.LaborPensionSelfContributionRate`（%，0~6 整數，員工自願提撥）÷ 100（四捨五入至整數）
+   - **2026-12 改**：原為「底薪 × 自提率」不查級距，改為全薪查勞健保級距表（與第 3、4 條同一筆級距）後取級距金額 × 自提率；級距表為空時退回全薪本身。系統只有一張勞健保級距表，未另建勞退月提繳工資分級表。
    - 性質同 `LaborInsuranceOverride`/`HealthInsuranceOverride`：User 表直接欄位，**不**經過 SalaryAdjustmentRecord 歷史同步，可在基本資料 Tab 直接編輯（null 視為 0%）。
-   - 提繳底薪＝`insuredBaseSalary`（育嬰留停折減前的底薪）。
+   - 查級距用 `insuredSalary`（育嬰留停折減前的全薪）。
 
 12. **加班費（加班申請）** = Σ（該員工「上個月」加班日、已核准且 `CompensationType='pay'` 的加班單 `OvertimePayAmount`）（2026-08 新增）
     - **歸月：加班日所屬月份的「次月」薪資**（例：2026/08/15 加班 → 2026/09 薪資），與假日津貼同為「次月發放」。
@@ -116,8 +122,8 @@
     - **結算月＝到期月的次月**：7/31 到期 → 8 月薪資；隔年 1/31 → 隔年 2 月。
       取數視窗是「`ExpiresAt` 落在上個月」的半開區間，故同一個 lot 只會被結算到一次。
     - **費率必須取 lot 上的 `RateSnapshot`**（加班核准當下寫入），**不可事後重算** —— 重算會拿到改版後的費率。
-      時薪則取**現行**底薪的 `ROUND(底薪 ÷ 240, 2)`（薪資本來就是即時重算、無月結快照）。
-    - 底薪取**折減前**的值 —— 這批時數是過去半年賺得的，不該因為結算當月剛好在育嬰留停而縮水。
+      時薪則取**現行**全薪的 `ROUND(全薪 ÷ 240, 2)`（2026-12 由底薪改全薪；薪資本來就是即時重算、無月結快照）。
+    - 全薪取**折減前**的值 —— 這批時數是過去半年賺得的，不該因為結算當月剛好在育嬰留停而縮水。
     - 薪資單上的項目名稱含民國年期間（例「115年7-12月補休時數未完畢津貼」），由
       `CompensatoryLotService.SettlementLabel(expiresAt)` 產生並以 `CompensatorySettlementNote` 帶到三個顯示層。
     - ⚠️ **期初 lot 的 `RateSnapshot` 為 NULL**（無從得知當時費率），SQL 以 `ISNULL(RateSnapshot, 0)` 計算，
@@ -125,7 +131,7 @@
     - ⚠️ 本項**不寫 `CompensatoryLots.SettledAt` / `SettledAmount`**：薪資即時重算，另寫一份落地金額
       等於製造第二個真相，兩者遲早對不起來。
 
-    - **時薪** = `ROUND(BaseSalary ÷ 240, 2)`（月薪 ÷ 30 ÷ 8）。分母直接寫 240 而非除兩次；**刻意不沿用 `dailySalary`**（該值已先 ROUND 到整數元，再除 8 會繼承取整誤差）。
+    - **時薪** = `ROUND(全薪 ÷ 240, 2)`（月薪 ÷ 30 ÷ 8；**2026-12 起以全薪＝底薪 + 伙食費 + 加班費(免稅)為基礎**，原為底薪；試算 / 快照 / 補休總表三個取數點皆走 `FullSalary.Of`）。分母直接寫 240 而非除兩次；**刻意不沿用 `dailySalary`**（該值已先 ROUND 到整數元，再除 8 會繼承取整誤差）。
     - **捨入**：各分段保留原始小數，**只在總額捨入一次**（`AwayFromZero`，同假日津貼；逐段捨入再加總會漂移）。
     - **時數來源（2026-10 防灌工時改版）**：給付基準 ＝ `OvertimeSettlement.BillableHours` ＝ `SettledHours ?? EstimatedHours`。
       **新單依實際加班打卡結算**（`SettledHours = min(核准的 EstimatedHours, 加班結束 − 開始)`，捨去到 0.1 小時，沒打加班卡＝0），
@@ -145,7 +151,7 @@
       ⑤ 單日時數上限（上班日 4h / 假日 12h）本就**不分補休或加班費**一律擋件（沿用，未改）。
     - **國定假日出勤加倍工資的加班單來源（`publicHolidayWorkSql`）**：只計 `ISNULL(SettledHours, EstimatedHours) > 0` 的已核准加班單 —— 新單沒打加班卡（結算 0）不算出勤一天。
     - **與補休二擇一**：`CompensationType='pay'` 的加班單**不計入補休池**（`LeaveRequestHandler.ComputeCompensatoryAsync` 已加此條件），避免同一段工時領兩次。詳見 [leave-rules.md §補休](leave-rules.md)。
-    - **不折減、不計投保薪資**：與既有手填加班費同處理 —— 育嬰留停不按比例折減（本就是實績金額）、不計入勞健保投保薪資與勞退自提提繳基準（已知簡化）。
+    - **不折減、不計投保薪資**：育嬰留停不按比例折減（本就是實績金額）、不計入勞健保投保薪資與勞退自提提繳基準（已知簡化）。⚠ 手填的 `User.OvertimePay`（加班費(免稅)）2026-12 起屬全薪的一部分、**有**計入級距；本項（加班申請算出的加班費）仍不計入。
     - **育嬰留停出單判斷**：`hasOtherItems` 已納入本項，否則整月留停者上月已賺得的加班費會憑空消失。
     - **揭露範圍（2026-09）**：金額只給**申請人本人**（表單即時試算 / 唯讀快照 / 加班申請清單）與
       `GET /reports/overtime` 持 `reports-overtime:amount` 者。**簽核詳情頁一律不顯示金額**
@@ -306,7 +312,7 @@ EmployeePayrollDto / 月度合計 / 薪資編輯頁 / 薪資明細 Email + PDF
   受限於「薪資無月結快照表」，本期不修；建議後續加一支「核准日晚於歸屬月月底」的稽核清單。
 - **假日津貼 × 假日加班費可能雙重給付**：同一個週六若同時有已核准的「假日執行活動」（領日薪 × 天數）與 `CompensationType='pay'` 的加班單，兩筆都會進次月薪資。
   系統目前**不硬擋**（屬業務決策）：試算端點回傳 `hasHolidayTravelConflict`，加班表單以紅色警示呈現，讓申請人與審核者看得到。若 HR 要求硬擋，再另案處理。
-- **加班費不計入投保薪資 / 勞退提繳基準**：沿用既有手填加班費的處理，屬已知簡化。
+- **加班費（加班申請）不計入投保薪資 / 勞退提繳基準**：屬已知簡化（手填加班費(免稅)自 2026-12 起已計入全薪級距）。
 
 ---
 

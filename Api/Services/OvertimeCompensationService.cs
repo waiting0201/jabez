@@ -58,10 +58,12 @@ public static class OvertimeCompensationService
             return;
         }
 
-        var baseSalary = await db.Users.AsNoTracking()
+        // 時薪基礎＝全薪（底薪 + 伙食費 + 加班費(免稅)，2026-12）
+        var salary = await db.Users.AsNoTracking()
             .Where(u => u.Id == ot.EmployeeId.Value)
-            .Select(u => u.BaseSalary)
+            .Select(u => new { u.BaseSalary, u.MealAllowance, u.OvertimePay })
             .FirstOrDefaultAsync();
+        var fullSalary = salary is null ? 0m : FullSalary.Of(salary.BaseSalary, salary.MealAllowance, salary.OvertimePay);
 
         // 給付基準：已核准 → SettledHours ?? EstimatedHours（單一真相 OvertimeSettlement）；
         // 尚未核准（送簽中的級距顯示用快照）→ 申請時數，否則新單 SettledHours = 0 會讓簽核台什麼級距都看不到。
@@ -71,7 +73,7 @@ public static class OvertimeCompensationService
 
         var estimate = await OvertimePayCalculator.CalculateAsync(
             shiftSchedule, scheduleProvider,
-            baseSalary ?? 0m, ot.EmployeeId.Value, ot.OvertimeDate, hours);
+            fullSalary, ot.EmployeeId.Value, ot.OvertimeDate, hours);
 
         ot.OvertimePayAmount  = estimate.Amount;
         ot.HourlyRateSnapshot = estimate.HourlyRate;

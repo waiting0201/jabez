@@ -143,7 +143,7 @@
 - **統計報表「加班補休時數總表」**（`/admin/reports/compensatory`，`GET /reports/compensatory?dateFrom=&dateTo=`）：一位員工一列、不分頁。
   - 權限**沿用加班紀錄**：頁面 `reports-overtime:read`、「金額」欄 `reports-overtime:amount`（前端 `canSeeAmount` 同控 th / td / 合計 / Excel，後端 `CompensatoryReportHandler` 抹 null），不另立權限碼。
   - 部門可見性走 `IProjectAccessResolver`；部門 / 員工下拉由回傳資料去重、前端過濾（`/departments` 需 `departments:read`，不能拿來給一般主管用）。
-  - 欄位：**期間取得**的 1~2h(×1.34) / 3~8h(×1.67) / 9~12h(×2.67) 與合計、期間已休、**截至今日**待補休、金額（＝Σ 級距時數 × 倍率 × 現行時薪 `ROUND(底薪 ÷ 240, 2)`，只在總額捨入一次；未設定底薪者為「—」）。
+  - 欄位：**期間取得**的 1~2h(×1.34) / 3~8h(×1.67) / 9~12h(×2.67) 與合計、期間已休、**截至今日**待補休、金額（＝Σ 級距時數 × 倍率 × 現行時薪 `ROUND(全薪 ÷ 240, 2)`（全薪＝底薪＋伙食費＋加班費(免稅)，2026-12 起），只在總額捨入一次；未設定薪資者為「—」）。
   - **級距於報表當下判定**：補休型加班單核准時不寫日別 / 級距快照（`OvertimeCompensationService` 只對加班費單寫），故走與加班費同一支 `OvertimePayCalculator.ResolveDayContextAsync`
     （個人排班 → 國定假日 → 舊制行事曆；切換日前國定假日收斂回休假日），以 `SplitCompensatoryTiers(hours, dayType, isActivityAssignee)` 切分 ——
     與加班費共用同一份級距表但**不截斷至計酬上限**（補休本來就沒有上限）：上班日第 3 小時起一律 ×1.67、休假日 / 例假日第 9 小時起一律 ×2.67；

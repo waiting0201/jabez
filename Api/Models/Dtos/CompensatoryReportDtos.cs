@@ -29,6 +29,8 @@ public sealed record CompensatoryEmployeeRaw(
     string?  DepartmentName,
     bool     IsShiftWorker,
     decimal? BaseSalary,
+    decimal? MealAllowance,
+    decimal? OvertimePay,
     decimal  OpeningHours,
     decimal  EarnedHours,
     decimal  UsedHours,

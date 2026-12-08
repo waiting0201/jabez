@@ -487,13 +487,15 @@ public sealed class OvertimeRequestHandler(
 
         hours = Math.Min(hours, 24m);   // 上界防呆
 
-        var baseSalary = await db.Users.AsNoTracking()
+        // 時薪基礎＝全薪（底薪 + 伙食費 + 加班費(免稅)，2026-12）
+        var salary = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => u.BaseSalary)
+            .Select(u => new { u.BaseSalary, u.MealAllowance, u.OvertimePay })
             .FirstOrDefaultAsync();
+        var fullSalary = salary is null ? 0m : FullSalary.Of(salary.BaseSalary, salary.MealAllowance, salary.OvertimePay);
 
         var estimate = await OvertimePayCalculator.CalculateAsync(
-            shiftSchedule, scheduleProvider, baseSalary ?? 0m, userId, date, hours);
+            shiftSchedule, scheduleProvider, fullSalary, userId, date, hours);
 
         // 同日已有已核准的假日執行活動 → 假日津貼與加班費可能就同一段工時雙重給付，前端顯示警示
         var conflict = await OvertimeCompensationService.HasHolidayTravelConflictAsync(db, userId, date);
