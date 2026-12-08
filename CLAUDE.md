@@ -564,6 +564,9 @@ Api/
 │   │                                  #   23 為「已核准」的加班單補寫當日加班打卡並結算（@Commit 空跑開關，冪等；首例劉闓毅 OT-20261104-002，11/4 個人休假日打不了加班卡、SettledHours=0）：
 │   │                                  #      與 22 互補（22 新建加班單、遇同日已有單即中止；23 不建單）。寫出缺勤加班起訖（無紀錄則新建）＋稽核＋SettledHours＝min(核准, 起訖)＋新制補休 lot（已有則更新、保留已扣抵），
 │   │                                  #      等同管理者補填加班起訖 → SyncFromPunchesAsync。閘門：當日已核准新制單須恰好一張 / 已有加班打卡 / 日別非休假日即中止
+│   │                                  #   24 重算「已核准、加班費為 0」的加班單快照（@Commit 空跑開關，冪等；首例郭美秀 2026-09-26 / 27，核准時未設底薪）：
+│   │                                  #      以現行全薪 ÷ 240 × 快照 PayableHours / 日別級距重算 OvertimePayAmount / HourlyRateSnapshot；**已有金額的單不動**（2026-12-08 決議已發的不動）；
+│   │                                  #      舊單（SettledHours NULL）不會再結算故須此腳本；現行全薪仍為 0 者略過列報表；落在已發薪月份的差額須人事另行補發
 │   └── Seed/                          # 一次性匯入工具（共用 RocDateParser 解民國年）
 │       ├── EmployeeImporter + EmployeeImportDtos + employee-import.json  # 員工人事資料（RUN_EMPLOYEE_IMPORT 旗標，IMPORT_UPLOAD_FILES 控制附件上傳）
 │       ├── ProjectImporter + ProjectImportDtos + project-import.json     # 專案資料（RUN_PROJECT_IMPORT 旗標，PROJECT_IMPORT_DRY_RUN 只印不寫；來源 reference/專案資料-115.07.29.xls；以 Code upsert、期別明細全量重建）
