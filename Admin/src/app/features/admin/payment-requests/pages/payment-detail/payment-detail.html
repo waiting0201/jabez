@@ -157,7 +157,7 @@
                         </button>
                       }
                     </td>
-                    <td class="small font-monospace">{{ inv.invoiceNo || '—' }}<app-invoice-buyer-tax-id-note [taxId]="inv.buyerTaxId" [reason]="inv.noBuyerTaxIdReason" /></td>
+                    <td class="small font-monospace">{{ inv.invoiceNo || '—' }}<app-invoice-buyer-tax-id-note [submittedAt]="r.submittedAt" [invoiceNo]="inv.invoiceNo" [taxId]="inv.buyerTaxId" [reason]="inv.noBuyerTaxIdReason" /></td>
                     <td class="small">{{ inv.invoiceDate ? (inv.invoiceDate | date:'yyyy-MM-dd') : '—' }}</td>
                     <td class="small">{{ i + 1 }}</td>
                     <td class="small">{{ inv.itemName || '—' }}</td>

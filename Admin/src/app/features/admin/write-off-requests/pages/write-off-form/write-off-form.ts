@@ -17,7 +17,7 @@ import {AttachmentItem} from '../../../approval-tasks/models/approval-task.model
 import {WriteOffRequestService} from '../../services/write-off-request.service';
 import {PaymentRequestService, OcrItem} from '../../../payment-requests/services/payment-request.service';
 import {
-  buyerTaxIdPayload, invoiceBuyerTaxIdValidator, resolveOcrBuyerTaxId, validateInvoiceBuyer,
+  buyerTaxIdPayload, resolveOcrBuyerTaxId, validateInvoiceBuyer,
 } from '../../../../../shared/utils/invoice-buyer-validator';
 import {InvoiceBuyerTaxId} from '../../../../../shared/components/invoice-buyer-tax-id';
 import {AdvanceSummary, ITEM_CATEGORIES, DesignatedReviewer} from '../../models/write-off-request.model';
@@ -365,7 +365,6 @@ export class WriteOffRequestForm implements OnInit {
             invoiceDate: item.invoiceDate?.toString().slice(0, 10) ?? '',
             category:    item.category,
             buyerTaxId:         item.buyerTaxId ?? '',
-            noBuyerTaxId:       !!item.noBuyerTaxIdReason,
             noBuyerTaxIdReason: item.noBuyerTaxIdReason ?? '',
           });
         });
@@ -732,10 +731,9 @@ export class WriteOffRequestForm implements OnInit {
       previewUrl:  [previewUrl],
       fileUrl:     [fileUrl],
       sortOrder:   [sortOrder],
-      // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因；規則見 invoiceBuyerTaxIdValidator
+      // 買方統編（2026-12；2026-12-08 改警示不擋件，見 invoice-buyer-validator.ts）；noBuyerTaxIdReason 僅供舊單唯讀顯示
       buyerTaxId:         [''],
-      noBuyerTaxId:       [false],
       noBuyerTaxIdReason: [''],
-    }, { validators: invoiceBuyerTaxIdValidator });
+    });
   }
 }

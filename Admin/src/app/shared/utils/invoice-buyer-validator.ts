@@ -1,4 +1,4 @@
-import {AbstractControl, ValidationErrors} from '@angular/forms';
+import {AbstractControl} from '@angular/forms';
 
 /**
  * 發票買方抬頭／統編驗證（單一真相）。
@@ -9,8 +9,8 @@ import {AbstractControl, ValidationErrors} from '@angular/forms';
  *
  * 未來增減公司只需維護 VALID_INVOICE_BUYERS（⚠ 後端 Api/Common/InvoiceBuyerTaxIdGuard.cs 的白名單須同步）。
  *
- * 另含 2026-12「有發票號碼就必須有買方統編」的**擋件**規則（檔尾 buyerTaxIdError / invoiceBuyerTaxIdValidator），
- * 與上述 OCR 抬頭提醒分開：前者擋送出，後者只提醒。
+ * 另含 2026-12「有發票號碼就應有公司買方統編」的**警示**規則（檔尾 buyerTaxIdError），
+ * 與上述 OCR 抬頭提醒分開；兩者皆不擋送出（2026-12-08 起統編檢查改為警示，見檔尾說明）。
  */
 
 export interface InvoiceBuyer {
@@ -131,16 +131,14 @@ export function validateInvoiceBuyer(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 買方統編「必填 + 白名單」擋件（2026-12）
+// 買方統編「公司白名單」警示（2026-12；2026-12-08 由擋件改為警示）
 //
-// 明細發票號碼抽得出標準統一發票號碼（2 碼英文 + 8 碼數字）時：買方統編必填且須為 VALID_INVOICE_BUYERS 之一；
-// 發票確實未打統編者勾「無統編」並填原因。收據 / 票根 / 空白不檢查。
-// 與後端 Api/Common/InvoiceBuyerTaxIdGuard.cs 同一套規則（白名單兩處必須同步），後端為最終把關。
-// 只比對統編、不比對抬頭（抬頭仍由上方 validateInvoiceBuyer 於 OCR 當下提醒）。
+// 明細發票號碼抽得出標準統一發票號碼（2 碼英文 + 8 碼數字）時：買方統編應為 VALID_INVOICE_BUYERS 之一；
+// 空白或不在白名單 → 表單即時反紅、詳情 / 簽核頁紅字標記，**但不擋儲存 / 送出**。
+// 起因：水電 / 電信帳單有統一發票號碼，房東或個人名義申辦時不會有公司統編，擋件會讓這類明細送不出去。
+// 原「無統編＋原因」例外同時移除（客戶：無統編的發票也無法申報），舊單原因僅唯讀顯示。
+// 收據 / 票根 / 空白不檢查。後端 Api/Common/InvoiceBuyerTaxIdGuard.cs 只做正規化（白名單兩處必須同步）。
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** 「無統編」原因長度上限（與後端 / DB 一致） */
-export const NO_BUYER_TAX_ID_REASON_MAX = 200;
 
 /** 發票號碼正規化：去空白與連字號、轉大寫（同後端 InvoiceNoHelper.Normalize） */
 const normalizeInvoiceNo = (value: string | null | undefined) =>
@@ -179,52 +177,41 @@ export function resolveOcrBuyerTaxId(buyerName: string, buyerTaxId: string, sell
 }
 
 /**
- * 買方統編擋件訊息（null ＝ 通過）。
- * @param noTaxId 是否勾選「無統編」
+ * 買方統編欄位上線日（2026-12-07，migration AddInvoiceBuyerTaxId）。
+ * 唯讀頁只對「草稿或此日起送簽」的單提示缺統編，否則上線前的歷史發票（欄位本來就是空的）會整片反紅。
+ */
+export const BUYER_TAX_ID_SINCE = '2026-12-07';
+
+/** 唯讀頁是否要檢查買方統編：草稿（未送簽）或上線日起送簽者 */
+export function buyerTaxIdCheckApplies(submittedAt: string | Date | null | undefined): boolean {
+  if (!submittedAt) return true;
+  const d = typeof submittedAt === 'string' ? submittedAt.slice(0, 10) : submittedAt.toISOString().slice(0, 10);
+  return d >= BUYER_TAX_ID_SINCE;
+}
+
+/** 白名單統編對應的公司抬頭；非公司統編回 null */
+export function companyTitleOf(taxId: string | null | undefined): string | null {
+  const id = normalizeTaxId(taxId ?? '');
+  return VALID_INVOICE_BUYERS.find((b) => b.taxId === id)?.title ?? null;
+}
+
+/**
+ * 買方統編警示訊息（null ＝ 無警示）。只做提醒、不擋送出。
  */
 export function buyerTaxIdError(
   invoiceNo: string | null | undefined,
   buyerTaxId: string | null | undefined,
-  noTaxId: boolean,
-  reason: string | null | undefined,
 ): string | null {
   if (!extractUniformInvoiceNo(invoiceNo)) return null;
 
-  if (noTaxId) {
-    const r = (reason ?? '').trim();
-    if (!r) return '已勾選「無統編」，請填寫原因。';
-    if (r.length > NO_BUYER_TAX_ID_REASON_MAX) return `「無統編」原因請在 ${NO_BUYER_TAX_ID_REASON_MAX} 字以內。`;
-    return null;
-  }
-
   const taxId = normalizeTaxId(buyerTaxId ?? '');
-  if (!taxId) return '請填寫買方統編；若發票未打統編，請勾選「無統編」並填寫原因。';
-  if (!VALID_INVOICE_BUYERS.some((b) => b.taxId === taxId)) {
-    return `買方統編「${taxId}」不是公司統編，請確認發票抬頭。`;
-  }
+  if (!taxId) return '未填買方統編（應為公司統編），請確認發票抬頭。';
+  if (!companyTitleOf(taxId)) return `買方統編「${taxId}」不是公司統編，請確認發票抬頭。`;
   return null;
 }
 
-/**
- * 發票明細列（FormGroup）的群組驗證器：需含 invoiceNo / buyerTaxId / noBuyerTaxId / noBuyerTaxIdReason 四個 control。
- * 錯誤 key 為 `buyerTaxId`，值為訊息字串；表單整體 invalid 即鎖住儲存 / 送出鈕。
- */
-export function invoiceBuyerTaxIdValidator(group: AbstractControl): ValidationErrors | null {
-  const msg = buyerTaxIdError(
-    group.get('invoiceNo')?.value,
-    group.get('buyerTaxId')?.value,
-    !!group.get('noBuyerTaxId')?.value,
-    group.get('noBuyerTaxIdReason')?.value,
-  );
-  return msg ? { buyerTaxId: msg } : null;
-}
-
-/** 送出 payload 用：依勾選狀態只帶其中一個值（另一個為 null） */
-export function buyerTaxIdPayload(group: AbstractControl): { buyerTaxId: string | null; noBuyerTaxIdReason: string | null } {
-  const noTaxId = !!group.get('noBuyerTaxId')?.value;
-  const taxId   = normalizeTaxId(group.get('buyerTaxId')?.value ?? '');
-  const reason  = (group.get('noBuyerTaxIdReason')?.value ?? '').trim();
-  return noTaxId
-    ? { buyerTaxId: null, noBuyerTaxIdReason: reason || null }
-    : { buyerTaxId: taxId || null, noBuyerTaxIdReason: null };
+/** 送出 payload 用：只帶正規化後的買方統編（「無統編原因」已停用，一律 null） */
+export function buyerTaxIdPayload(group: AbstractControl): { buyerTaxId: string | null; noBuyerTaxIdReason: null } {
+  const taxId = normalizeTaxId(group.get('buyerTaxId')?.value ?? '');
+  return { buyerTaxId: taxId || null, noBuyerTaxIdReason: null };
 }

@@ -148,7 +148,7 @@ public sealed class PaymentRequestHandler(
         // 年份合理性（擋民國年誤植）
         RequestDateGuard.EnsureEach(invoices, i => i.InvoiceDate, "發票日期");
 
-        // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+        // 買方統編（2026-12）：正規化後寫入，空白 / 非公司統編僅前端警示不擋件（Common/InvoiceBuyerTaxIdGuard，2026-12-08）
         var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(invoices, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
 
         // 金額合理性（2026-10 安全稽核）：明細允許負數列（折讓 / 退款 / 扣款，2026-09 業務決議），但合計不可為負
@@ -363,7 +363,7 @@ public sealed class PaymentRequestHandler(
             // 年份合理性（擋民國年誤植，比照 CreateAsync）
             RequestDateGuard.EnsureEach(invoices, i => i.InvoiceDate, "發票日期");
 
-            // 買方統編（2026-12）：統一發票必填且須為公司統編，或勾「無統編」填原因（Common/InvoiceBuyerTaxIdGuard）
+            // 買方統編（2026-12）：正規化後寫入，空白 / 非公司統編僅前端警示不擋件（Common/InvoiceBuyerTaxIdGuard，2026-12-08）
             var buyerTaxIds = InvoiceBuyerTaxIdGuard.EnsureEach(invoices, i => i.InvoiceNo, i => i.BuyerTaxId, i => i.NoBuyerTaxIdReason);
 
             // 金額合理性（2026-10 安全稽核）：允許負數列，合計不可為負
