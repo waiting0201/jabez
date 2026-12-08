@@ -496,7 +496,8 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
         if (!isSuperAdmin)
         {
             if (isSelf)
-                EnsureSelfEditAllowed(form, user, PayrollFieldAccess.CanSeeSalary(principal));
+                EnsureSelfEditAllowed(form, user,
+                    checkSalary: PayrollFieldAccess.CanSeeSalary(principal) && !PayrollFieldAccess.CanEditOwnSalary(principal));
             await EnsureNoPrivilegeEscalationAsync(principal, form, user);
             // 改他人密碼或 email（email 可經忘記密碼流程接管帳號）：目標權限須為操作者子集合。
             // 本人改自己的 email 不受限（self-edit 禁改清單不含 email）。
@@ -870,8 +871,10 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
     /// 非 Superadmin 修改「自己」時，下列欄位的**實質變更**一律擋下（值與現況相同＝前端整張表單回送，放行）：
     /// 部門 / 職稱 / 狀態 / 職務代理人 / 補休期初時數 / 薪資欄 / 簽名檔。
     /// 否則持 users:write 者可自行調到財務部、調高職級、改自己底薪，或換掉簽名檔冒簽。
+    /// 薪資一項例外：持 users:salary-self-write 者放行（checkSalary=false，見 PayrollFieldAccess.CanEditOwnSalary）；
+    /// 無 users:salary-read 者同樣不檢查 —— 其薪資欄在下方寫入段本就整段略過。
     /// </summary>
-    private static void EnsureSelfEditAllowed(IFormCollection form, User user, bool canSeeSalary)
+    private static void EnsureSelfEditAllowed(IFormCollection form, User user, bool checkSalary)
     {
         var blocked = new List<string>();
 
@@ -899,7 +902,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             if (coh != user.CompensatoryOpeningHours) blocked.Add("補休期初時數");
         }
 
-        if (canSeeSalary)
+        if (checkSalary)
         {
             static bool Changed(IFormCollection f, string key, decimal? current)
                 => f.ContainsKey(key) && (decimal.TryParse(f[key], out var v) ? v : (decimal?)null) != current;

@@ -108,7 +108,13 @@ public sealed class EmployeeProfileHandler(
         // 薪資欄位級權限：只有「看得到（users:salary-read）」且「有送」才動薪資子表。
         // 整批替換模式下送 [] 等於清空全部薪資調整歷史，而該歷史是 User 7 個薪資欄的唯一真實來源，
         // 清掉不可還原 —— 無權者的前端不送此 key，這裡一律當作「不變更」。
-        var touchSalary = PayrollFieldAccess.CanSeeSalary(req.HttpContext.User)
+        // 改「自己的」人事資料卡：薪資調整歷史會同步回 User 的底薪等欄位，等同改自己的薪資，
+        // 須比照 UserHandler.EnsureSelfEditAllowed 另持例外碼 users:salary-self-write（2026-12；先前此處未擋，是自行調薪的繞道）。
+        // 無例外碼者一律當作「不變更」（前端整張表單回送仍可存其他欄位），不回 403。
+        var principal = req.HttpContext.User;
+        var isSelf    = Guid.TryParse(principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var me) && me == userId;
+        var touchSalary = PayrollFieldAccess.CanSeeSalary(principal)
+                          && (!isSelf || PayrollFieldAccess.CanEditOwnSalary(principal))
                           && payload.SalaryAdjustmentRecords is not null;
 
         // 使用 ExecutionStrategy 包裝 transaction：DbContext 啟用 EnableRetryOnFailure
