@@ -30,7 +30,7 @@ public sealed class CompensatoryReportReadService(IDbConnection db) : ICompensat
 
         var sql = $"""
             SELECT u.Id AS EmployeeId, u.Name AS EmployeeName, u.DepartmentId, d.Name AS DepartmentName,
-                   u.IsShiftWorker, u.BaseSalary,
+                   u.IsShiftWorker, u.BaseSalary, u.MealAllowance, u.OvertimePay,
                    ISNULL(u.CompensatoryOpeningHours, 0) AS OpeningHours,
                    ISNULL((SELECT SUM(ISNULL(o.SettledHours, o.EstimatedHours)) FROM OvertimeRequests o
                            WHERE o.EmployeeId = u.Id AND o.ApprovalStatus = 'approved'

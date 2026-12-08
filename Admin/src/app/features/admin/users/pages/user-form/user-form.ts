@@ -6,7 +6,7 @@ import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {AbstractControl, FormArray, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators} from '@angular/forms';
 import {DecimalPipe} from '@angular/common';
 import {HttpErrorResponse} from '@angular/common/http';
-import {debounceTime, distinctUntilChanged, switchMap, catchError} from 'rxjs/operators';
+import {debounceTime, distinctUntilChanged, switchMap, catchError, map} from 'rxjs/operators';
 import {firstValueFrom, of} from 'rxjs';
 import {HttpClient} from '@angular/common/http';
 import {ToastrService} from 'ngx-toastr';
@@ -86,6 +86,8 @@ export class UserForm implements OnInit {
   annualLeave       = signal<AnnualQuota | null>(null);
   laborInsurance    = signal<number | null>(null);
   healthInsurance   = signal<number | null>(null);
+  /** 全薪對應的級距金額（勞退自提提繳基準；查無級距時為 null） */
+  bracketSalary     = signal<number | null>(null);
 
   /** Tab 切換（basic / hr / dependents） */
   activeTab = signal<'basic' | 'hr' | 'dependents'>('basic');
@@ -255,12 +257,13 @@ export class UserForm implements OnInit {
       SALARY_CONTROLS.forEach(n => this.form.get(n)!.disable({emitEvent: false}));
     }
 
-    // 監聽底薪變化，查詢對應勞健保級距
+    // 監聽全薪（底薪 + 伙食費 + 加班費(免稅)）變化，查詢對應勞健保 / 勞退級距（2026-12 由底薪改為全薪）
     // 無薪資權限時不訂閱：級距 lookup 走 insurance-brackets:read（與 users 正交），
     // 留著等於開一條由底薪反推投保級距的側門，且會噴必然 403 的 XHR。
     if (this.canSeeSalary) {
-      this.form.get('baseSalary')!.valueChanges.pipe(
+      this.form.valueChanges.pipe(
         takeUntilDestroyed(this.destroyRef),
+        map(() => this.fullSalary),
         debounceTime(500),
         distinctUntilChanged(),
         switchMap(val =>
@@ -271,6 +274,7 @@ export class UserForm implements OnInit {
       ).subscribe(bracket => {
         this.laborInsurance.set(bracket?.laborInsuranceEmployee ?? null);
         this.healthInsurance.set(bracket?.healthInsuranceEmployee ?? null);
+        this.bracketSalary.set(bracket?.salaryBracket ?? null);
       });
     }
 
@@ -477,12 +481,19 @@ export class UserForm implements OnInit {
     return +base * (1 + capped);
   }
 
-  // ── 勞退自提試算（底薪 × 自提率%，四捨五入） ─────
-  // 直接由底薪算出，等同洩漏底薪 → 隨薪資欄位一起受管制
+  // ── 全薪（底薪 + 伙食費 + 加班費(免稅)，2026-12） ─────
+  // 勞健保 / 勞退級距與加班費時薪的基礎；公式與後端 Api/Common/FullSalary.cs 同步。不入庫、純顯示
+  get fullSalary(): number {
+    const v = this.form.getRawValue();
+    return (Number(v.baseSalary) || 0) + (Number(v.mealAllowance) || 0) + (Number(v.overtimePay) || 0);
+  }
+
+  // ── 勞退自提試算（全薪對應級距 × 自提率%，四捨五入；比照後端 PayrollReadService） ─────
+  // 可反推薪資 → 隨薪資欄位一起受管制
   get estimatedLaborPensionDeduction(): number | null {
     if (!this.canSeeSalary) return null;
     const rate = this.form.get('laborPensionSelfContributionRate')?.value;
-    const base = this.form.get('baseSalary')?.value;
+    const base = this.bracketSalary() ?? this.fullSalary;
     if (!rate || !base) return null;
     return Math.round((+base * +rate) / 100);
   }

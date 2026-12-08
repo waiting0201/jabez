@@ -46,10 +46,12 @@ public static class OvertimePayCalculator
     public const decimal HolidayCapHours = 12m;
 
     /// <summary>
-    /// 時薪 = 月薪 ÷ 30 ÷ 8。分母直接寫 240m 而非除兩次，避免中間值二次捨入。
-    /// 刻意不沿用 PayrollReadService 的 dailySalary（該值已先 ROUND 到整數元，再除 8 會繼承取整誤差）。
+    /// 時薪 = 全薪 ÷ 30 ÷ 8。分母直接寫 240m 而非除兩次，避免中間值二次捨入。
+    /// **2026-12 起以全薪（底薪 + 伙食費 + 加班費(免稅)，見 <see cref="FullSalary"/>）為基礎**，原為底薪；
+    /// 呼叫端一律先以 <c>FullSalary.Of(...)</c> 算出再傳入。
+    /// 刻意不沿用 PayrollReadService 的 dailySalary（該值已先 ROUND 到整數元，且日薪仍以底薪計）。
     /// </summary>
-    public static decimal HourlyRate(decimal baseSalary) => Math.Round(baseSalary / 240m, 2);
+    public static decimal HourlyRate(decimal fullSalary) => Math.Round(fullSalary / 240m, 2);
 
     /// <summary>分段累進級距 (累進至第幾小時, 倍率)。最後一段的 UpToHour 即為該日別的計酬上限。</summary>
     private static readonly (decimal UpToHour, decimal Rate)[] WeekdayTiers = [(2m, 1.34m), (4m, 1.67m)];
@@ -218,10 +220,10 @@ public static class OvertimePayCalculator
     /// <paramref name="isActivityAssignee"/> 只在國定假日有意義（決定要不要扣前 8 小時）。
     /// </summary>
     public static OvertimePayEstimateDto Calculate(
-        decimal baseSalary, decimal hours, string dayType, DateTime overtimeDate,
+        decimal fullSalary, decimal hours, string dayType, DateTime overtimeDate,
         bool isActivityAssignee = false)
     {
-        var rate   = HourlyRate(baseSalary);
+        var rate   = HourlyRate(fullSalary);
         var cap    = CapHoursFor(dayType);
         // 國定假日來源 B：申請時數含前 8 小時，計酬前先扣掉
         var tierHours = ToPayableTierHours(hours, dayType, isActivityAssignee);
@@ -255,7 +257,7 @@ public static class OvertimePayCalculator
             CapHours:       cap,
             Amount:         total,
             Segments:       [.. segments],
-            HasBaseSalary:  baseSalary > 0m,
+            HasBaseSalary:  fullSalary > 0m,
             ExceedsCap:     exceedsCap,
             BlockMessage:   exceedsCap ? CapMessage(dayType, isActivityAssignee) : null);
     }
@@ -270,11 +272,11 @@ public static class OvertimePayCalculator
     /// </summary>
     public static async Task<OvertimePayEstimateDto> CalculateAsync(
         IShiftScheduleReadService shiftSchedule, IWorkdayScheduleProvider scheduleProvider,
-        decimal baseSalary, Guid ownerId, DateTime overtimeDate, decimal hours)
+        decimal fullSalary, Guid ownerId, DateTime overtimeDate, decimal hours)
     {
         var (dayType, isAssignee) = await ResolveDayContextAsync(
             shiftSchedule, scheduleProvider, ownerId, overtimeDate);
-        return Calculate(baseSalary, hours, dayType, overtimeDate, isAssignee);
+        return Calculate(fullSalary, hours, dayType, overtimeDate, isAssignee);
     }
 
     /// <summary>
