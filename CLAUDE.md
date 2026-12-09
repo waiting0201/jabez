@@ -191,6 +191,7 @@ Admin/src/app/
 │   │   ├── heic.ts                       # **HEIC/HEIF 轉 JPEG 的單一入口**（2026-10）：副檔名 / MIME / ftyp 三種判定，heic-to 為主、heic2any 備援（皆 dynamic import），
 │   │                                     #   **轉不了丟例外、不得退回原檔**（舊版靜默存入 HEIC 導致 PR-20261001-001 無法預覽）。六支明細表單、ImageCompressionService、預覽 modal 共用；
 │   │                                     #   預覽 modal 遇 .heic 會經 `/files/{invoices|advance-files|write-off-invoices|travel-write-off-invoices}/{*path}` 代理取 bytes 轉檔
+│   │   ├── ocr-crop.ts                   # **發票 OCR 送出前自動裁掉掃描件白邊**（2026-12）：A4 掃描一角的小收據整張送 Gemini 會讀不到「買方NNNNNNNN」；只裁送辨識那份、存檔仍原檔，入口 `PaymentRequestService.ocrInvoice`
 │   │   ├── upload-error.ts               # **multipart 上傳總量上限（100MB）與失敗訊息**（2026-11）：送出前 `uploadTooLargeMessage(fd)` 預檢、失敗時 `saveErrorMessage(err, fallback)` 把 413 / 連線中斷翻成可讀訊息；四支發票表單共用，數字與後端 `Common/RequestBodyLimits.cs` 同步
 │   │   └── safe-url.ts                   # **預覽 iframe / 連結 URL 白名單**（2026-10 第二輪安全修補）：只認自家 API / Blob 來源，擋 `javascript:` 與外部網址；auth.interceptor 的 Bearer 亦只附加給自家 API，見 [docs/backend-design.md §4.7](docs/backend-design.md)
 │   ├── components/project-typeahead.ts   # **專案 autocomplete 共用元件**（2026-10-16，NgbTypeahead + ControlValueAccessor，值＝projectId；**兼具下拉**：點欄位 / ▼ 即列全部、打字篩選）：7 支申請表單與報表的專案選擇一律用它、不再用原生 select；清單由呼叫端傳入、`excludeIds` 做多列互斥、`allowClear` 供篩選用，見 [docs/frontend-design.md §6.1](docs/frontend-design.md)
