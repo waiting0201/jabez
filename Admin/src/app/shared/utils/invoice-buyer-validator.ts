@@ -42,8 +42,17 @@ const normalizeTaxId = (value: string) =>
     .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
     .replace(/\D/g, '');
 
-/** 抬頭：移除所有空白（含全形）以容忍手寫間距差異 */
-const normalizeTitle = (value: string) => (value ?? '').replace(/\s+/g, '').trim();
+/**
+ * 電子發票證明聯「買方名稱」常印泛稱（如「客戶」）而非公司名稱，視同沒讀到抬頭，
+ * 否則會跳「買方抬頭『客戶』與統編不符」假提醒（2026-12，後端 OCR prompt 亦要求這類泛稱填空）。
+ */
+const GENERIC_BUYER_NAMES = new Set(['客戶', '消費者', '顧客', '買受人', '買方']);
+
+/** 抬頭：移除所有空白（含全形）以容忍手寫間距差異；泛稱視為空白 */
+const normalizeTitle = (value: string) => {
+  const title = (value ?? '').replace(/\s+/g, '').trim();
+  return GENERIC_BUYER_NAMES.has(title) ? '' : title;
+};
 
 /** 統編檢查碼權重（財政部統一編號邏輯乘數） */
 const TAX_ID_WEIGHTS = [1, 2, 1, 2, 1, 2, 4, 1] as const;
