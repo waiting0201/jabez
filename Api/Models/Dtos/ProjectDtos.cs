@@ -16,7 +16,7 @@ public sealed record ProjectDto(
     string?  GoogleDriveUrl,
     DateTime CreatedAt,
     IReadOnlyList<ProjectPaymentScheduleDto> PaymentSchedules,
-    DateTime? AccountingCloseDate = null);  // 關帳日：隔天起帳務類申請不可選（見 Common/ProjectAccountingClose）
+    DateTime? AccountingCloseDate = null);  // 關帳時間（到分）：過後帳務類申請不可選（見 Common/ProjectAccountingClose）
 
 /// <summary>
 /// GET /projects/active 的輕量回應（下拉用）。刻意不含 ContractAmount / BusinessAmount / ReceivedAmount /
@@ -79,4 +79,4 @@ public sealed record UpdateProjectRequest(
     string?   GoogleDriveUrl,
     IReadOnlyList<ProjectPaymentScheduleRequest>? PaymentSchedules,
     DateTime? AccountingCloseDate      = null,   // null＝不變更
-    bool      ClearAccountingCloseDate = false); // true＝清空關帳日（帳務功能恢復可選）
+    bool      ClearAccountingCloseDate = false); // true＝清空關帳時間（帳務功能恢復可選）

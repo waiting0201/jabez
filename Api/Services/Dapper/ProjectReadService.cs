@@ -70,9 +70,9 @@ public sealed class ProjectReadService(IDbConnection db) : IProjectReadService
             : " WHERE p.Status = 'active' AND " + scopeClause;
         if (excludeAccountingClosed)
         {
-            // 關帳日當天仍可選，隔天起排除（與 ProjectAccountingClose.IsClosed 同一判準）
+            // 過了關帳時間即排除（與 ProjectAccountingClose.IsClosed 同一判準）
             where += " AND " + ProjectAccountingClose.OpenSqlClause;
-            param.Add("AccountingToday", Clock.Now.Date);
+            param.Add("AccountingNow", ProjectAccountingClose.NowMinute);
         }
         var sql = """
             SELECT p.Id, p.Code, p.Name, p.Status, p.DepartmentId, d.Name AS DepartmentName

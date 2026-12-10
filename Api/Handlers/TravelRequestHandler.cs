@@ -163,7 +163,7 @@ public sealed class TravelRequestHandler(
             SortOrder = i.SortOrder > 0 ? i.SortOrder : idx,
         }).ToList();
 
-        // 關帳日隔天起不可再用此專案建帳（Common/ProjectAccountingClose）
+        // 過了關帳時間不可再用此專案建帳（Common/ProjectAccountingClose）
         await ProjectAccountingClose.EnsureOpenAsync(db, body.ProjectId);
 
         var today = Clock.Now;
@@ -608,7 +608,7 @@ public sealed class TravelRequestHandler(
         if (item.ApprovalStatus != "draft" && item.ApprovalStatus != "returned")
             throw AppException.BadRequest("Only draft or returned travel requests can be submitted.");
 
-        // 關帳日隔天起不可再送出此專案的帳務申請（已送簽中的單照常簽核）
+        // 過了關帳時間不可再送出此專案的帳務申請（已送簽中的單照常簽核）
         await ProjectAccountingClose.EnsureOpenAsync(db, item.ProjectId);
 
         // 退場寬限期只為補申請切換前的活動；切換日當天起的假日出勤一律改提〈加班申請〉

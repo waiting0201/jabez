@@ -27,21 +27,25 @@ export interface Project {
   remainingAmount?: number;   // 剩餘金額（系統導入時的契約剩餘預算，選填）
   googleDriveUrl?: string;
   /**
-   * 關帳日（yyyy-MM-dd）：隔天起帳務類申請（請款 / 預審 / 預支 / 預支沖銷 / 出差 / 出差請款 / 出差沖銷）看不到也不能選此專案；
+   * 關帳時間（yyyy-MM-ddTHH:mm，台北時間）：過了該分鐘起帳務類申請（請款 / 預審 / 預支 / 預支沖銷 / 出差 / 出差請款 / 出差沖銷）看不到也不能選此專案；
    * 加班與下班打卡工時佔比不受影響。可改可清空（後端單一真相 Common/ProjectAccountingClose）
    */
   accountingCloseDate?: string | null;
-  /** 僅更新用：true＝清空關帳日 */
+  /** 僅更新用：true＝清空關帳時間 */
   clearAccountingCloseDate?: boolean;
   createdAt: Date;
   paymentSchedules?: ProjectPaymentSchedule[];
 }
 
-/** 是否已過關帳日（關帳日當天仍可用，隔天起關帳；以本地日期比對） */
-export function isAccountingClosed(closeDate: string | null | undefined, today = new Date()): boolean {
-  if (!closeDate) return false;
-  const t = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  return t > closeDate.substring(0, 10);
+/** 未填時間時的預設關帳時分（當天整天可用） */
+export const DEFAULT_ACCOUNTING_CLOSE_TIME = '23:59';
+
+/** 是否已過關帳時間（該分鐘仍可用，下一分鐘起關帳；以本地時間比對，closeAt 為 yyyy-MM-ddTHH:mm） */
+export function isAccountingClosed(closeAt: string | null | undefined, now = new Date()): boolean {
+  if (!closeAt) return false;
+  const p = (n: number) => String(n).padStart(2, '0');
+  const t = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}T${p(now.getHours())}:${p(now.getMinutes())}`;
+  return t > closeAt.substring(0, 16);
 }
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
