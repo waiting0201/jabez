@@ -438,7 +438,7 @@ public sealed class TravelPaymentRequestHandler(
         if (item.ApprovalStatus != "draft" && item.ApprovalStatus != "returned")
             throw AppException.BadRequest("Only draft or returned travel payment requests can be submitted.");
 
-        // 關帳日隔天起不可再送出此專案的帳務申請（已送簽中的單照常簽核）
+        // 過了關帳時間不可再送出此專案的帳務申請（已送簽中的單照常簽核）
         await ProjectAccountingClose.EnsureOpenAsync(db, item.ProjectId);
 
         // 送簽時才取號：單號日期＝送簽日，草稿不佔號。

@@ -53,7 +53,7 @@ public sealed class TravelWriteOffRequestHandler(
         var userId = await GetUserIdAsync(req);
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
         bool isSuperAdmin = user?.IsSuperAdmin == true;
-        var today = Clock.Now.Date;
+        var nowMinute = ProjectAccountingClose.NowMinute;
 
         var list = await db.TravelRequests
             .AsNoTracking()
@@ -61,8 +61,8 @@ public sealed class TravelWriteOffRequestHandler(
             .Where(t => t.ApprovalStatus == "approved"
                      && !t.IsClosed
                      && (isSuperAdmin || t.EmployeeId == userId)
-                     // 專案已過關帳日（關帳日當天仍可）→ 不列入可沖銷清單（Common/ProjectAccountingClose）
-                     && (t.Project == null || t.Project.AccountingCloseDate == null || t.Project.AccountingCloseDate >= today))
+                     // 專案已過關帳時間→ 不列入可沖銷清單（Common/ProjectAccountingClose）
+                     && (t.Project == null || t.Project.AccountingCloseDate == null || t.Project.AccountingCloseDate >= nowMinute))
             .OrderByDescending(t => t.CreatedAt)
             .Select(t => new
             {

@@ -4790,7 +4790,7 @@ namespace Jabez.Api.Data.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime?>("AccountingCloseDate")
-                        .HasColumnType("date");
+                        .HasColumnType("datetime2(0)");
 
                     b.Property<decimal?>("BusinessAmount")
                         .HasColumnType("decimal(18,2)");

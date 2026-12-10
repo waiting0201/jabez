@@ -56,7 +56,7 @@ public sealed class WriteOffRequestHandler(
         var userId = await GetUserIdAsync(req);
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
         bool isSuperAdmin = user?.IsSuperAdmin == true;
-        var today = Clock.Now.Date;
+        var nowMinute = ProjectAccountingClose.NowMinute;
 
         var heads = await db.AdvanceRequests
             .AsNoTracking()
@@ -64,8 +64,8 @@ public sealed class WriteOffRequestHandler(
             .Where(a => a.ApprovalStatus == "approved"
                      && !a.IsClosed
                      && (isSuperAdmin || a.SubmittedById == userId)
-                     // 專案已過關帳日（關帳日當天仍可）→ 不列入可沖銷清單（Common/ProjectAccountingClose）
-                     && (a.Project == null || a.Project.AccountingCloseDate == null || a.Project.AccountingCloseDate >= today))
+                     // 專案已過關帳時間→ 不列入可沖銷清單（Common/ProjectAccountingClose）
+                     && (a.Project == null || a.Project.AccountingCloseDate == null || a.Project.AccountingCloseDate >= nowMinute))
             .OrderByDescending(a => a.CreatedAt)
             .Select(a => new
             {
@@ -887,7 +887,7 @@ public sealed class WriteOffRequestHandler(
         var ar = await db.AdvanceRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == advanceRequestId)
                  ?? throw AppException.NotFound("AdvanceRequest");
         EnsureAdvanceWriteOffable(ar);
-        // 母預支單的專案已過關帳日 → 不可再修改 / 送出沖銷（Common/ProjectAccountingClose）
+        // 母預支單的專案已過關帳時間 → 不可再修改 / 送出沖銷（Common/ProjectAccountingClose）
         await ProjectAccountingClose.EnsureOpenAsync(db, ar.ProjectId);
     }
 

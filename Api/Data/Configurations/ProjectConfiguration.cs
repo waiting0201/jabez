@@ -25,7 +25,7 @@ public class ProjectConfiguration : IEntityTypeConfiguration<Project>
                .IsRequired();
 
         builder.Property(p => p.AccountingCloseDate)
-               .HasColumnType("date");
+               .HasColumnType("datetime2(0)");
 
         builder.Property(p => p.Status)
                .IsRequired()
