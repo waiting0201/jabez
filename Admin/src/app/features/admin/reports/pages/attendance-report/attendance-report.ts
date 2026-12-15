@@ -172,8 +172,17 @@ export class AttendanceReport implements OnInit {
    * 後端 `PUT/PATCH /attendances/{id}` 對自己的紀錄回 403，這裡只是不讓人點了才被拒絕（縱深防禦，非唯一防線）。
    */
   canEditRow(row: {id: number | null; userId: string}): boolean {
-    if (!row.id || this.selfMode) return false;
-    return this.auth.isSuperAdmin() || row.userId !== this.auth.currentUser()?.id;
+    return !!row.id && this.canModifyOwner(row.userId);
+  }
+
+  /** 是否可補登該列：僅缺勤列（請假 / 颱風假列不開放），對象限制同 canEditRow */
+  canBackfillRow(row: AttendanceRecordRow): boolean {
+    return row.isAbsent && this.canModifyOwner(row.userId);
+  }
+
+  private canModifyOwner(userId: string): boolean {
+    if (this.selfMode) return false;
+    return this.auth.isSuperAdmin() || userId !== this.auth.currentUser()?.id;
   }
 
   /** 是否持有出缺勤編輯權限（加班超時認定的 badge 是否可點） */
@@ -636,7 +645,7 @@ export class AttendanceReport implements OnInit {
     this.mapModal.set(null);
   }
 
-  /** 開啟編輯 Modal */
+  /** 開啟編輯 Modal（缺勤列＝補登模式，時間與原因皆空白待填） */
   openEdit(row: AttendanceRecordRow) {
     this.editingRecord.set(row);
     this.editForm.set({
@@ -656,10 +665,16 @@ export class AttendanceReport implements OnInit {
   /** 儲存修改 */
   saveEdit() {
     const record = this.editingRecord();
-    if (!record?.id) return;
+    if (!record || this.saving()) return;
+    const form = this.editForm();
+    // 缺勤列沒有 id → 走補登（建立紀錄），上下班時間與原因皆必填
+    if (record.isAbsent && (!form.clockIn || !form.clockOut || !form.remark?.trim())) {
+      this.toastr.warning('請填寫上班時間、下班時間與補登原因。');
+      return;
+    }
+    if (!record.isAbsent && !record.id) return;
 
     this.saving.set(true);
-    const form = this.editForm();
 
     // 使用原始 recordDate 組合完整 DateTime。
     // 後端回傳 "2026-08-12T00:00:00"（無時區標記）→ new Date() 以本地時間解析，
@@ -689,10 +704,20 @@ export class AttendanceReport implements OnInit {
       remark: form.remark?.trim() || null,
     };
 
-    this.attendanceService.update(record.id, body).subscribe({
+    const request$ = record.isAbsent
+      ? this.attendanceService.backfill({
+        userId: record.userId,
+        recordDate: dateStr,
+        clockInTime: body.clockInTime!,
+        clockOutTime: body.clockOutTime!,
+        remark: body.remark!,
+      })
+      : this.attendanceService.update(record.id!, body);
+
+    request$.subscribe({
       next: () => {
         this.saving.set(false);
-        this.toastr.success('出缺勤紀錄已更新。');
+        this.toastr.success(record.isAbsent ? '缺勤已補登。' : '出缺勤紀錄已更新。');
         this.closeEdit();
         this.fetchData();   // 停留在當前頁，不重置頁碼
       },

@@ -157,7 +157,7 @@ JWT 驗證 + 權限檢查由 RouterFunction → AppRouter 統一執行；Handler
 | 對象 | 權限碼 | 端點 |
 |---|---|---|
 | 員工對自己 | `attendances:read` / `attendances:write` | `GET /attendances/today`、`POST /attendances/clock-*`、`overtime-*` |
-| 管理者對別人 | `reports-attendance:read` / `reports-attendance:write` | `GET /attendances`、`PUT/PATCH /attendances/{id}` |
+| 管理者對別人 | `reports-attendance:read` / `reports-attendance:write` | `GET /attendances`、`PUT/PATCH /attendances/{id}`、`POST /attendances/backfill` |
 
 共用一組碼會造成「能打自己的卡 ＝ 能改全公司的卡」。權限碼只回答「**誰**能做」；「**能對誰**做」屬於資料範圍，另由 Handler 內的部門可見性 scope（`IProjectAccessResolver`）負責。讀寫兩端的 scope 必須對稱：若列表端有 scope 而寫入端沒有，就是缺口（`AttendanceHandler.UpdateAsync` 在 2026-08 前即為此例）。
 

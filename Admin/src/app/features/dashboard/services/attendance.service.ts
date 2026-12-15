@@ -66,6 +66,11 @@ export class AttendanceService {
     return this.http.patch(`${environment.apiUrl}/attendances/${id}`, body);
   }
 
+  /** 缺勤補登：替整天沒打卡也沒請假的員工建立打卡紀錄（缺勤列沒有 id，改不到既有紀錄） */
+  backfill(body: {userId: string; recordDate: string; clockInTime: string; clockOutTime: string; remark: string}): Observable<any> {
+    return this.http.post(`${environment.apiUrl}/attendances/backfill`, body);
+  }
+
   /** 加班超時認定（打卡時數 > 申請時數）：人事向主管確認後登錄認定 / 不認定；認定時數由後端計算 */
   recognizeOvertime(id: number, body: {decision: 'recognized' | 'rejected'; supervisorName: string; reason: string}): Observable<any> {
     return this.http.patch(`${environment.apiUrl}/attendances/${id}/overtime-recognition`, body);

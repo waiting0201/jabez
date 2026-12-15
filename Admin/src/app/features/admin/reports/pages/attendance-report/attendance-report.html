@@ -244,6 +244,12 @@
                                 class="btn btn-sm btn-ghost-primary inline-flex items-center" title="編輯" (click)="openEdit(row)">
                           <svg class="sa-icon" style="stroke: currentColor"><use href="/assets/icons/sprite.svg#edit"></use></svg>
                         </button>
+                      } @else if (canBackfillRow(row)) {
+                        <button *appHasPermission="'reports-attendance:write'"
+                                class="btn btn-sm btn-ghost-primary inline-flex items-center gap-1" title="補登打卡紀錄" (click)="openEdit(row)">
+                          <svg class="sa-icon" style="stroke: currentColor"><use href="/assets/icons/sprite.svg#edit"></use></svg>
+                          補登
+                        </button>
                       }
                     </div>
                   </td>
@@ -304,7 +310,7 @@
     <div class="modal-dialog modal-dialog-centered" (click)="$event.stopPropagation()">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">編輯出缺勤紀錄</h5>
+          <h5 class="modal-title">{{ record.isAbsent ? '補登出缺勤紀錄' : '編輯出缺勤紀錄' }}</h5>
           <button type="button" class="btn-close" (click)="closeEdit()"></button>
         </div>
         <div class="modal-body">
@@ -317,29 +323,31 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="form-label">上班時間</label>
+              <label class="form-label">上班時間 @if (record.isAbsent) { <span class="text-danger">*</span> }</label>
               <input type="time" class="form-control"
                      [ngModel]="editForm().clockIn"
                      (ngModelChange)="editForm.set({...editForm(), clockIn: $event})">
             </div>
             <div>
-              <label class="form-label">下班時間</label>
+              <label class="form-label">下班時間 @if (record.isAbsent) { <span class="text-danger">*</span> }</label>
               <input type="time" class="form-control"
                      [ngModel]="editForm().clockOut"
                      (ngModelChange)="editForm.set({...editForm(), clockOut: $event})">
             </div>
-            <div>
-              <label class="form-label">加班開始</label>
-              <input type="time" class="form-control"
-                     [ngModel]="editForm().overtimeStart"
-                     (ngModelChange)="editForm.set({...editForm(), overtimeStart: $event})">
-            </div>
-            <div>
-              <label class="form-label">加班結束</label>
-              <input type="time" class="form-control"
-                     [ngModel]="editForm().overtimeEnd"
-                     (ngModelChange)="editForm.set({...editForm(), overtimeEnd: $event})">
-            </div>
+            @if (!record.isAbsent) {
+              <div>
+                <label class="form-label">加班開始</label>
+                <input type="time" class="form-control"
+                       [ngModel]="editForm().overtimeStart"
+                       (ngModelChange)="editForm.set({...editForm(), overtimeStart: $event})">
+              </div>
+              <div>
+                <label class="form-label">加班結束</label>
+                <input type="time" class="form-control"
+                       [ngModel]="editForm().overtimeEnd"
+                       (ngModelChange)="editForm.set({...editForm(), overtimeEnd: $event})">
+              </div>
+            }
           </div>
 
           @if (editOvertimeUncounted(); as msg) {
@@ -348,7 +356,8 @@
 
           <div class="mt-4">
             <label class="form-label">
-              備註
+              {{ record.isAbsent ? '補登原因' : '備註' }}
+              @if (record.isAbsent) { <span class="text-danger">*</span> }
               @if (editingRecord()?.isMissingClockOut) {
                 <span class="text-danger small ms-1">（未打下班卡原因，填寫後清單轉為綠字）</span>
               }

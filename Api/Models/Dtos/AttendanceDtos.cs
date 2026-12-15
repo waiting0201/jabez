@@ -312,3 +312,11 @@ public sealed record UpdateAttendanceRequest(
     DateTime? OvertimeStartTime,
     DateTime? OvertimeEndTime,
     string?   Remark = null);
+
+/// <summary>缺勤補登（整天沒打卡的日子由管理者建立打卡紀錄）：四項皆必填，加班時間不在此補</summary>
+public sealed record BackfillAttendanceRequest(
+    Guid      UserId,
+    DateTime  RecordDate,
+    DateTime? ClockInTime,
+    DateTime? ClockOutTime,
+    string?   Remark);

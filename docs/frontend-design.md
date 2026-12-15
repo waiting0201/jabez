@@ -1804,6 +1804,9 @@ fetch(`/assets/fonts/NotoSansTC-Regular.subset.ttf?v=${FONT_SUBSET_VERSION}`)
 > 有加班起訖但 `overtimeRequestStatus !== 'approved'` 時，該格下方掛 badge（null 紅「無加班單，不計時數」／pending 黃「加班單簽核中，尚未計入」），
 > 編輯 Modal 填了加班起訖時同條件顯示 `alert-warning`（只提示不擋存）；文字由 `overtimeUncountedLabel()` 產生，畫面與 Excel 備註共用。
 
+> **缺勤列的「補登」鈕（2026-12）**：虛擬列沒有 id、不掛編輯鈕，缺勤列改掛「圖示＋補登」文字鈕（`btn-sm btn-ghost-primary`，`canBackfillRow()`），
+> 與編輯共用同一個 Modal：標題換成「補登出缺勤紀錄」、隱藏加班欄位、上下班時間與補登原因標 `*` 必填。請假 / 颱風假列不掛。
+
 > **個人出缺勤（2026-11）共用同一個元件**：路由 `account/my-attendance` 以 `data: {selfMode: true}` 進入 `AttendanceReport`，
 > 資料改走 `GET /me/attendances`，並以 `@if (!selfMode)` 收掉員工下拉 / 姓名欄 / 操作欄 / 匯出（8 欄、`min-w-[940px]`，空列 colspan 讀 `columnCount`）。
 > 刻意不另寫一頁 —— 本頁的欄位 map 漏一欄會靜默顯示錯值，兩份 map 遲早對不起來。新增欄位或徽章時須一併確認個人模式該不該出現；

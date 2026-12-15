@@ -21,6 +21,7 @@ namespace Jabez.Api.Handlers;
 /// PUT  /attendances/today/project-allocations → 當日修改專案工時佔比
 /// POST /attendances/overtime-start → 加班開始
 /// POST /attendances/overtime-end   → 加班結束
+/// POST /attendances/backfill       → 缺勤補登（管理者，reports-attendance:write）
 /// </summary>
 public sealed class AttendanceHandler(
     AppDbContext db,
@@ -672,18 +673,7 @@ public sealed class AttendanceHandler(
         // 上下班時間被改動 → 依「該筆紀錄自己的日期」重算遲到／早退（2026-10-06），
         // 否則報表的 badge 仍是改之前的結果。切換日前的紀錄 ctx.Flexible = false，不動旗標。
         if (clockChanged)
-        {
-            var ctx = await ResolveClockContextAsync(record.UserId, record.RecordDate);
-            if (ctx.Flexible)
-            {
-                ClockOutKind? kind = ctx.EarlyExempt ? ClockOutKind.Normal
-                    : record.ClockInTime is { } inAt && record.ClockOutTime is { } outAt
-                    ? ClockRules.ResolveClockOutKind(inAt, outAt, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile)
-                    : null;
-                RefreshExceptionFlags(record, ctx, kind);
-                if (kind is null) record.IsEarlyLeave = false;
-            }
-        }
+            await RecomputeExceptionFlagsAsync(record);
 
         // 加班起訖被改動 → 重算該日加班單的結算時數（同一次 SaveChanges，冪等）。
         // 這是「補登期限外」或「忘了打加班結束卡」的唯一補正路徑：沒有結算時數就沒有給付。
@@ -703,6 +693,115 @@ public sealed class AttendanceHandler(
         await db.SaveChangesAsync();
 
         return new OkObjectResult(ApiResponse.Ok<object?>(null, "出缺勤紀錄更新成功。"));
+    }
+
+    /// <summary>
+    /// POST /attendances/backfill — 缺勤補登（2026-12）：替「工作日整天沒打卡也沒請假」的員工建立打卡紀錄。
+    /// 缺勤列是報表推導出來的虛擬列、DB 無紀錄，故 <see cref="UpdateAsync"/> 改不到，須另走建立。
+    /// 「誰能補、能補誰」比照 <see cref="UpdateAsync"/>：reports-attendance:write（AppRouter）
+    /// ＋ 不可補自己的 ＋ 職級須高於對方 ＋ 部門可見範圍。
+    /// 「那天是不是缺勤」直接問報表的 <see cref="AttendanceLeaveMerger"/>，不另寫一份判定 ——
+    /// 請假 / 颱風假 / 休假日 / 已有打卡 / 今天與未來 / 到職前離職後都不會是缺勤列，自然被擋下。
+    /// </summary>
+    public async Task<IActionResult> BackfillAsync(HttpRequest req)
+    {
+        var body = await req.ReadFromJsonAsync<BackfillAttendanceRequest>()
+            ?? throw AppException.BadRequest("請提供補登資料。");
+
+        if (body.UserId == Guid.Empty || body.RecordDate == default)
+            throw AppException.BadRequest("請指定補登的員工與日期。");
+        if (body.ClockInTime is not { } clockIn || body.ClockOutTime is not { } clockOut)
+            throw AppException.BadRequest("請填寫上班時間與下班時間。");
+        var remark = body.Remark?.Trim();
+        if (string.IsNullOrEmpty(remark))
+            throw AppException.BadRequest("請填寫補登原因。");
+        if (remark.Length > RemarkMaxLength)
+            throw AppException.BadRequest($"補登原因長度不可超過 {RemarkMaxLength} 字。");
+
+        var date = body.RecordDate.Date;
+        if (clockIn.Date != date)
+            throw AppException.BadRequest($"上班時間須為 {date:yyyy/MM/dd} 當天。");
+        if (clockOut <= clockIn)
+            throw AppException.BadRequest("下班時間必須晚於上班時間。");
+        if (clockOut >= date.AddDays(1).AddHours(OvertimeSettlementService.CrossDayEndCutoffHour))
+            throw AppException.BadRequest(
+                $"下班時間須在隔日 {OvertimeSettlementService.CrossDayEndCutoffHour:00}:00 之前。");
+
+        var callerId = await GetUserIdAsync(req);
+        if (body.UserId == callerId && !IsSuperAdmin(req))
+            throw AppException.Forbidden("不可補登自己的出缺勤紀錄，請洽主管或人事處理。");
+
+        var now = Clock.Now;
+        var record = new AttendanceRecord
+        {
+            UserId     = body.UserId,
+            RecordDate = date,
+            CreatedAt  = now,
+        };
+        await EnsureCanModifyOthersRecordAsync(req, record, callerId);
+
+        if (!await IsAbsentDayAsync(body.UserId, date))
+            throw AppException.BadRequest(
+                $"{date:yyyy/MM/dd} 不是缺勤日（可能已有打卡紀錄、已核准請假或非工作日），無法補登，請重新整理清單。");
+
+        var modifierName = await db.Users.AsNoTracking()
+            .Where(u => u.Id == callerId).Select(u => u.Name).FirstOrDefaultAsync() ?? "—";
+
+        db.AttendanceRecords.Add(record);
+        // 稽核列須在寫入新值之前建立（Before 欄取自 record 現值＝全空）
+        AttendanceAuditWriter.Add(db, record, callerId, modifierName, now,
+            clockIn, clockOut, null, null, remark, note: "缺勤補登（原無打卡紀錄）");
+
+        record.ClockInTime        = clockIn;
+        record.ClockOutTime       = clockOut;
+        record.Remark             = remark;
+        record.IsManuallyAdjusted = true;
+        record.LastAdjustedById   = callerId;
+        record.LastAdjustedAt     = now;
+        await RecomputeExceptionFlagsAsync(record);
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // 兩人同時補登同一天 → 撞 (UserId, RecordDate) 唯一索引；其他原因照原例外拋出
+            if (!await db.AttendanceRecords.AsNoTracking()
+                    .AnyAsync(a => a.UserId == body.UserId && a.RecordDate == date))
+                throw;
+            throw AppException.BadRequest("該日已有打卡紀錄，請重新整理清單後再編輯。");
+        }
+
+        return new OkObjectResult(ApiResponse.Ok<object?>(null, "缺勤補登成功。"));
+    }
+
+    /// <summary>該員工該日在出缺勤報表上是否為「缺勤」列（與 <see cref="GetAllAsync"/> 同一份合併判定）。</summary>
+    private async Task<bool> IsAbsentDayAsync(Guid userId, DateTime date)
+    {
+        // 部門範圍已由 EnsureCanModifyOthersRecordAsync 檢查，這裡只問日別
+        var day    = DateOnly.FromDateTime(date);
+        var result = await AttendanceLeaveMerger.BuildPagedAsync(
+            reader, calendarReader, new ProjectAccessScope(SeeAll: true, AllowedDepartmentIds: []),
+            1, 1, userId, day, day, await workdaySchedule.GetSwitchDateAsync(), shiftReader, disasterReader);
+        return result.Items.Any(r => r.RowKind == AttendanceLeaveMerger.RowKindAbsent);
+    }
+
+    /// <summary>
+    /// 管理者寫入上下班時間後，依「該筆紀錄自己的日期」重算遲到／早退（修改與缺勤補登共用）。
+    /// 切換日前的紀錄 ctx.Flexible = false，不動旗標。
+    /// </summary>
+    private async Task RecomputeExceptionFlagsAsync(AttendanceRecord record)
+    {
+        var ctx = await ResolveClockContextAsync(record.UserId, record.RecordDate);
+        if (!ctx.Flexible) return;
+
+        ClockOutKind? kind = ctx.EarlyExempt ? ClockOutKind.Normal
+            : record.ClockInTime is { } inAt && record.ClockOutTime is { } outAt
+            ? ClockRules.ResolveClockOutKind(inAt, outAt, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile)
+            : null;
+        RefreshExceptionFlags(record, ctx, kind);
+        if (kind is null) record.IsEarlyLeave = false;
     }
 
     /// <summary>
