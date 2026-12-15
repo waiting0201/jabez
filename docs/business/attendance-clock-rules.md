@@ -363,7 +363,7 @@ Excel 匯出於時間後加註「（系統補卡）」，以區分本人打卡�
 | 有打卡 + 有請假 | `clock` | 同一列：打卡時間 + 逐日請假時段 + 當日請假時數 |
 | 只有打卡 | `clock` | 原樣 |
 | 只有請假、完全沒打卡 | `leave` | **請假虛擬列**（`Id = null`）：上下班留空 + 「請假」badge + 假別時段 + 當日時數，**不可編輯** |
-| 工作日既沒打卡也沒請假 | `absent` | **缺勤虛擬列**（`Id = null`）：「缺勤」badge，**不可編輯** |
+| 工作日既沒打卡也沒請假 | `absent` | **缺勤虛擬列**（`Id = null`）：「缺勤」badge，無法編輯、改以**「補登」**建立打卡紀錄（2026-12，見下節） |
 
 > ⚠️ **請假列與缺勤列同樣 `Id = null`**，前端不可再用 `Id` 判斷是哪一種，一律看 `rowKind`
 > （前端 track key 亦因此分成 `a{id}` / `l{userId}_{date}` / `x{userId}_{date}` 三組）。
@@ -381,6 +381,18 @@ Excel 匯出於時間後加註「（系統補卡）」，以區分本人打卡�
   彈性休假日仍是休假日，不會冒出缺勤列），行事曆查詢只依兩種旗標各算一次
 - **展開上限** `AttendanceLeaveMerger.AbsenceMaxCells`（60,000 ＝ 員工數 × 區間天數）；
   超過即擋件，避免笛卡兒積在記憶體端爆開
+
+### 缺勤補登（2026-12 新增）
+
+缺勤列是推導出來的虛擬列（DB 無紀錄），`PATCH /attendances/{id}` 改不到，整天忘打卡的人原本無處補正。
+缺勤列操作欄改掛「補登」鈕，由管理者填寫後建立當日 `AttendanceRecord`（`POST /attendances/backfill`）。
+
+- **權限與對象限制**：完全比照出缺勤修改 —— `reports-attendance:write` ＋ 不可補自己的（Superadmin 除外）＋ 職級須高於對方 ＋ 部門可見範圍。
+- **必填**：上班時間、下班時間、補登原因（存入 `Remark`，上限 500 字）。上班須為當天、下班須晚於上班且在隔日 06:00 前。加班時間不在此補，補登後以「編輯」處理。
+- **只開放缺勤列**：後端直接以 `AttendanceLeaveMerger` 判定該日是否為 `absent`，不另寫規則；請假 / 颱風假 / 非工作日 / 已有打卡 / 今天與未來一律 400。
+- **留痕**：標記 `IsManuallyAdjusted`（「已修正」badge），`AttendanceAuditLogs` 寫一列、`Note` 為「缺勤補登（原無打卡紀錄）」。遲到 / 早退依補登時間判定（同出缺勤修改）。
+- 補登後該日視為有出勤；若逢加倍工資日，會依上班打卡計入加發日薪。
+- ⚠ 補登**不含專案工時佔比**，也不會要求同仁補填（補填只追 `IsClockOutAuto` 的日子），工時總表該日列「未分配」。
 
 ### 逐日請假時段（2026-09 新增）
 
@@ -468,7 +480,7 @@ Excel 匯出於時間後加註「（系統補卡）」，以區分本人打卡�
 |---|---|---|---|---|
 | `attendances:read` | 37 | 出勤打卡 | 員工對自己 | `GET /attendances/today`、`GET /me/attendances`（個人出缺勤，2026-11） |
 | `attendances:write` | 38 | 出勤打卡 | 員工對自己 | `POST /attendances/clock-in` `clock-out` `overtime-start` `overtime-end` |
-| `reports-attendance:write` | 42 | Reports | 管理者對別人 | `PUT/PATCH /attendances/{id}` |
+| `reports-attendance:write` | 42 | Reports | 管理者對別人 | `PUT/PATCH /attendances/{id}`、`POST /attendances/backfill`（缺勤補登） |
 
 `GET /attendances`（出缺勤報表列表）沿用既有的 `reports-attendance:read`（Id 41），不新增碼。
 
