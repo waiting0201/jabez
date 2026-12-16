@@ -101,7 +101,11 @@ public sealed record WorkingDaysDto(
     bool                    HasCalendarData,
     IReadOnlyList<DateTime> HolidayDates,
     IReadOnlyList<DateTime> WorkingDates,
-    int                     WorkingDays);
+    int                     WorkingDays,
+    int                     WorkdayStartHour,   // 起始日適用的上班時刻（舊制 8 / 新制 9），供前端計算 Hour 單位跨日時數
+    int                     WorkdayEndHour,     // 起始日適用的下班時刻（舊制 17 / 新制 18）
+    decimal?                LunchStartHour,     // 小時假扣除午休的起訖（新制 12.5 / 13.5；舊制不扣為 null）
+    decimal?                LunchEndHour);
 
 /// <summary>重疊請假申請（內部用，組合衝突錯誤訊息）</summary>
 public sealed record OverlappingLeaveRequestDto(

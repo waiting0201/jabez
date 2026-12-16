@@ -8,8 +8,8 @@ namespace Jabez.Api.Common;
 /// 某一天的請假時數與時段。
 /// <para>
 /// Start / End 為該日實際請假時段，一律 clamp 在 08:00–17:00 內（小時假可能填 07:00 / 19:00）。
-/// 注意 Hours 沿用既有語意（整點差、不扣午休，故 09:00–13:00 ＝ 4 小時），
-/// 與 End − Start 不必然等長，這是刻意保留的既有行為。
+/// 注意 Hours 與 End − Start 不必然等長：半天恆 4 小時；小時假新制扣除午休
+/// （09:00–18:00 ＝ 8、09:00–13:00 ＝ 3.5），舊制單不扣（見 WorkdaySchedule.HourLeaveHours）。
 /// </para>
 /// </summary>
 public readonly record struct LeaveDay(
@@ -26,7 +26,7 @@ public readonly record struct LeaveDay(
 ///
 /// 展開規則與 LeaveRequestHandler 送出時的權威重算完全一致，故 Σ Hours 應等於 LeaveRequest.Hours：
 ///   Day     → 每個工作日 8 小時
-///   Hour    → 同日 end.Hour − start.Hour；跨日首日 Clamp(17 − start.Hour, 0, 8)、中間 8、末日 Clamp(end.Hour − 8, 0, 8)
+///   Hour    → 同日 start~end；跨日首日 start~下班、中間 8、末日 上班~end；新制皆扣除午休、單日上限 8，最小 0.5 小時
 ///   HalfDay → 單一工作日 am→am 4 / am→pm 8 / pm→pm 4；多工作日 首日(am 8 / pm 4) + 中間 8 + 末日(pm 8 / am 4)
 ///   非工作日型假別（歲時祭儀假）→ 整段日曆天，每天 8 小時
 /// 工作日判定一律走 <see cref="EmployeeWorkdays"/>：切換日前為公司行事曆（排班制員工不扣六日與國定假日），
@@ -135,15 +135,21 @@ public static class LeaveDayExpander
     }
 
     /// <summary>
-    /// Hour 單位（事假 / 家庭照顧假 / 病假 / 產檢假 / 陪產假）：與 LeaveRequestHandler.ComputeHourUnitHoursAsync 同規則。
-    /// 同日維持 end.Hour − start.Hour（不扣午休，沿用既有單日語意）。
+    /// 是否為整點或半點（Hour 單位假別的最小刻度為 0.5 小時）。
+    /// </summary>
+    public static bool IsHalfHourMark(DateTime t) =>
+        t.Minute is 0 or 30 && t.Second == 0 && t.Millisecond == 0;
+
+    /// <summary>
+    /// Hour 單位（事假 / 家庭照顧假 / 病假 / 產檢假 / 陪產假）：送簽時數（LeaveRequestHandler.ComputeHourUnitHoursAsync）共用本函式。
+    /// 每日時數走 <see cref="WorkdaySchedule.HourLeaveHours"/>（新制扣除午休、單日上限 8 小時），可含 0.5 小時。
     /// 時段：同日為原始起訖、跨日首日為「起 → 17:00」、末日為「08:00 → 訖」、中間日為全天。
     /// </summary>
-    private static List<LeaveDay> ExpandHourUnit(List<DateTime> working, DateTime start, DateTime end, WorkdaySchedule sch)
+    public static List<LeaveDay> ExpandHourUnit(List<DateTime> working, DateTime start, DateTime end, WorkdaySchedule sch)
     {
         if (start.Date == end.Date)
         {
-            var sameDay = Math.Max(0, end.Hour - start.Hour);
+            var sameDay = sch.HourLeaveHours(TimeOnly.FromDateTime(start), TimeOnly.FromDateTime(end));
             return sameDay > 0
                 ? [new LeaveDay(start.Date, sameDay, LeaveDaySegments.Partial,
                                 ClampToWorkday(start, sch), ClampToWorkday(end, sch))]
@@ -155,13 +161,13 @@ public static class LeaveDayExpander
         {
             if (d == start.Date)
             {
-                decimal hours = Math.Clamp(sch.End.Hour - start.Hour, 0, sch.FullDayHours);
+                decimal hours = Math.Min(sch.HourLeaveHours(TimeOnly.FromDateTime(start), sch.End), sch.FullDayHours);
                 if (hours > 0)
                     days.Add(new LeaveDay(d, hours, LeaveDaySegments.Partial, ClampToWorkday(start, sch), sch.End));
             }
             else if (d == end.Date)
             {
-                decimal hours = Math.Clamp(end.Hour - sch.Start.Hour, 0, sch.FullDayHours);
+                decimal hours = Math.Min(sch.HourLeaveHours(sch.Start, TimeOnly.FromDateTime(end)), sch.FullDayHours);
                 if (hours > 0)
                     days.Add(new LeaveDay(d, hours, LeaveDaySegments.Partial, sch.Start, ClampToWorkday(end, sch)));
             }

@@ -33,7 +33,7 @@ public interface IAttendanceReminderReadService
     /// <summary>
     /// 個人化下班提醒的候選人（四週彈性工時）：今天打了上班卡、尚未打下班卡、且未被請假覆蓋者，
     /// **連同 ClockInTime 一起回傳**（時點每人不同，算得出來才推得了）。
-    /// 實際「現在該不該推」由呼叫端以 <c>ClockRules.ExpectedClockOut</c> 判斷，時點規則不下放到 SQL。
+    /// 實際「現在該不該推」由呼叫端以 <c>ClockDayRule.ExpectedClockOut</c> 判斷，時點規則不下放到 SQL。
     /// </summary>
     Task<IReadOnlyList<AttendanceReminderClockOutCandidateDto>> GetClockOutCandidatesAsync(
         DateTime today, CancellationToken ct = default);

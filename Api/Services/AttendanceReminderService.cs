@@ -644,7 +644,7 @@ public sealed class AttendanceReminderService(
     }
 
     /// <summary>
-    /// 個人化下班提醒：時點 ＝ 實際上班打卡 ＋ 9 小時 − 2 分（請上午半天假者 ＋4 小時）；
+    /// 個人化下班提醒：時點 ＝ 應下班時間 − 2 分（實際上班打卡 ＋ 9 小時，依當日請假調整，見 <see cref="ClockDayRule"/>）；
     /// 設有自訂上下班時段者（賣店等）為個人下班時刻 − 2 分。
     /// **去重下沉到每人每日一次**，不走整批閘。
     /// </summary>
@@ -658,10 +658,11 @@ public sealed class AttendanceReminderService(
 
         var due = candidates
             .Where(c => !pushed.Contains(c.UserId))
-            .Select(c => (c, At: ClockRules.ExpectedClockOut(
-                                    c.ClockInTime, schedule, c.AfternoonOnly,
-                                    ClockProfile.For(c.CustomWorkStartTime, c.CustomWorkEndTime))
-                                 .AddMinutes(-LeadMinutes)))
+            .Select(c => (c, Rule: ClockDayRule.Create(now, c.Leaves, schedule,
+                                    ClockProfile.For(c.CustomWorkStartTime, c.CustomWorkEndTime))))
+            // 下午假者 12:55 已收過「準備休假、記得打下班卡」，不重複推
+            .Where(x => !x.Rule.ClockOutRemindedAtHandover(x.c.ClockInTime))
+            .Select(x => (x.c, At: x.Rule.ExpectedClockOut(x.c.ClockInTime).AddMinutes(-LeadMinutes)))
             .Where(x => now >= x.At && now < x.At.AddMinutes(WindowMinutes))
             .ToList();
 

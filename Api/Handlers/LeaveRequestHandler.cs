@@ -158,12 +158,16 @@ public sealed class LeaveRequestHandler(
             return new BadRequestObjectResult(ApiResponse.Fail("日期區間過長。"));
 
         var leaveType = req.Query["leaveType"].ToString();
+        var sch = await scheduleProvider.ForAsync(start);   // 供前端計算跨日首末日時數，依起始日選新舊制
+        // 小時假扣除午休的區間（舊制不扣 → null）
+        decimal? lunchStart = sch.HourLeaveExcludesLunch ? (decimal)sch.LunchStart.ToTimeSpan().TotalHours : null;
+        decimal? lunchEnd   = sch.HourLeaveExcludesLunch ? (decimal)sch.LunchEnd.ToTimeSpan().TotalHours   : null;
 
         // 非工作日型假別（連續日曆天，目前僅歲時祭儀假）→ 不扣假日，整段日曆天皆為請假日
         if (!string.IsNullOrEmpty(leaveType) && !WorkingDayLeaveTypes.Contains(leaveType))
         {
             var all = EnumerateDates(start.Date, end.Date).ToList();
-            return new OkObjectResult(ApiResponse.Ok(new WorkingDaysDto(true, [], all, all.Count)));
+            return new OkObjectResult(ApiResponse.Ok(new WorkingDaysDto(true, [], all, all.Count, sch.Start.Hour, sch.End.Hour, lunchStart, lunchEnd)));
         }
 
         var (hasData, holidays, working) = await ComputeWorkingDatesAsync(callerId, start, end);
@@ -180,8 +184,14 @@ public sealed class LeaveRequestHandler(
             holidays = [.. holidays.Concat(moved).OrderBy(d => d)];
         }
 
-        return new OkObjectResult(ApiResponse.Ok(new WorkingDaysDto(hasData, holidays, working, working.Count)));
+        return new OkObjectResult(ApiResponse.Ok(new WorkingDaysDto(hasData, holidays, working, working.Count, sch.Start.Hour, sch.End.Hour, lunchStart, lunchEnd)));
     }
+
+    /// <summary>請假時數算出 0 的說明；小時假另有「整段落在午休」的可能。</summary>
+    private static string NoLeaveHoursMessage(LeaveTimeUnit unit) =>
+        unit == LeaveTimeUnit.Hour
+            ? "此時段沒有可請假的工時（全為休假日，或整段落在午休時間）。"
+            : "此區間全為國定假日或六日，無可請假的工作日。";
 
     private static IEnumerable<DateTime> EnumerateDates(DateTime start, DateTime end)
         => WorkCalendarHelper.EnumerateDates(start, end);
@@ -213,35 +223,16 @@ public sealed class LeaveRequestHandler(
     }
 
     /// <summary>
-    /// Hour 單位假別（事假 / 病假 / 產檢假 / 陪產假）的時數計算：逐日累加，只算工作日。
-    /// - 同日：維持 end.Hour − start.Hour（不扣午休，沿用既有單日語意）；當日為假日 → 0
-    /// - 跨日：首個工作日 Clamp(17 − start.Hour, 0, 8)、中間工作日各 8 小時、末個工作日 Clamp(end.Hour − 8, 0, 8)；
-    ///   落在假日的日期一律 0，且不把時段挪到相鄰工作日
+    /// Hour 單位假別（事假 / 家庭照顧假 / 病假 / 產檢假 / 陪產假）的時數計算：逐日累加，只算工作日，以半小時為最小單位。
+    /// 走 <see cref="LeaveDayExpander.ExpandHourUnit"/> 單一真相（銷假重算、出缺勤報表同一份規則）。
     /// </summary>
     private async Task<(bool hasData, decimal hours)> ComputeHourUnitHoursAsync(Guid ownerId, DateTime start, DateTime end)
     {
         var (hasData, _, working) = await ComputeWorkingDatesAsync(ownerId, start, end);
-        var workingSet = working.Select(d => d.Date).ToHashSet();
-        // 跨日首末日的邊界依假單 StartDate 選新舊制時段（與 LeaveDayExpander.ExpandHourUnit 一致）
+        if (working.Count == 0) return (hasData, 0m);
+
         var sch = await scheduleProvider.ForAsync(start);
-
-        if (start.Date == end.Date)
-        {
-            var sameDayHours = workingSet.Contains(start.Date) ? end.Hour - start.Hour : 0;
-            return (hasData, Math.Max(0, sameDayHours));
-        }
-
-        decimal total = 0m;
-        foreach (var d in workingSet)
-        {
-            if (d == start.Date)
-                total += Math.Clamp(sch.End.Hour - start.Hour, 0, sch.FullDayHours);
-            else if (d == end.Date)
-                total += Math.Clamp(end.Hour - sch.Start.Hour, 0, sch.FullDayHours);
-            else
-                total += 8m;
-        }
-        return (hasData, total);
+        return (hasData, LeaveDayExpander.ExpandHourUnit(working, start, end, sch).Sum(d => d.Hours));
     }
 
     public async Task<IActionResult> CreateAsync(HttpRequest req)
@@ -357,13 +348,13 @@ public sealed class LeaveRequestHandler(
 
         var unit = GetTimeUnit(body.LeaveType);
 
-        // 分鐘必須為 0（僅整點，Hour 單位）
+        // Hour 單位：起訖僅允許整點或半點
         if (unit == LeaveTimeUnit.Hour)
         {
-            if (effectiveStart.Minute != 0)
-                return new BadRequestObjectResult(ApiResponse.Fail("StartDate 必須為整點（分鐘 00）。"));
-            if (effectiveEnd.Minute != 0)
-                return new BadRequestObjectResult(ApiResponse.Fail("EndDate 必須為整點（分鐘 00）。"));
+            if (!LeaveDayExpander.IsHalfHourMark(effectiveStart))
+                return new BadRequestObjectResult(ApiResponse.Fail("開始時間必須為整點或半點（分鐘 00 / 30）。"));
+            if (!LeaveDayExpander.IsHalfHourMark(effectiveEnd))
+                return new BadRequestObjectResult(ApiResponse.Fail("結束時間必須為整點或半點（分鐘 00 / 30）。"));
         }
 
         // 時數計算：Hour → 逐日累加只算工作日；HalfDay → 後端依時段逐日計算（不信任 client）；Day → 工作日數 × 8。
@@ -397,15 +388,15 @@ public sealed class LeaveRequestHandler(
         }
 
         if (hours <= 0 && isWorkingDayType && unit != LeaveTimeUnit.HalfDay)
-            return new BadRequestObjectResult(ApiResponse.Fail("此區間全為國定假日或六日，無可請假的工作日。"));
+            return new BadRequestObjectResult(ApiResponse.Fail(NoLeaveHoursMessage(unit)));
         if (hours <= 0)
             return new BadRequestObjectResult(ApiResponse.Fail("時數必須大於 0。"));
         if (unit == LeaveTimeUnit.HalfDay && hours % 4m != 0m)
             return new BadRequestObjectResult(ApiResponse.Fail("特休／補休／高階主管假需以半天（4 小時）為單位。"));
         if (unit == LeaveTimeUnit.Day && hours % 8m != 0m)
             return new BadRequestObjectResult(ApiResponse.Fail("此假別需以整天（8 小時）為單位。"));
-        if (unit == LeaveTimeUnit.Hour && hours % 1m != 0m)
-            return new BadRequestObjectResult(ApiResponse.Fail("小時單位必須為整數（整點計時）。"));
+        if (unit == LeaveTimeUnit.Hour && hours % 0.5m != 0m)
+            return new BadRequestObjectResult(ApiResponse.Fail("時數必須以 0.5 小時為單位。"));
 
         // 日期重疊檢查：擋下與既有 draft / pending / approved 申請時間區間相交者
         var overlapErr = await CheckOverlapAsync(employeeId, effectiveStart, effectiveEnd, body.LeaveType, excludeId: null);
@@ -588,13 +579,13 @@ public sealed class LeaveRequestHandler(
         }
         else
         {
-            // 分鐘必須為 0（僅整點，Hour 單位）
+            // Hour 單位：起訖僅允許整點或半點
             if (unit == LeaveTimeUnit.Hour)
             {
-                if (item.StartDate.Minute != 0)
-                    return new BadRequestObjectResult(ApiResponse.Fail("StartDate 必須為整點（分鐘 00）。"));
-                if (item.EndDate.Minute != 0)
-                    return new BadRequestObjectResult(ApiResponse.Fail("EndDate 必須為整點（分鐘 00）。"));
+                if (!LeaveDayExpander.IsHalfHourMark(item.StartDate))
+                    return new BadRequestObjectResult(ApiResponse.Fail("開始時間必須為整點或半點（分鐘 00 / 30）。"));
+                if (!LeaveDayExpander.IsHalfHourMark(item.EndDate))
+                    return new BadRequestObjectResult(ApiResponse.Fail("結束時間必須為整點或半點（分鐘 00 / 30）。"));
             }
 
             if (item.EndDate <= item.StartDate)
@@ -629,15 +620,15 @@ public sealed class LeaveRequestHandler(
                 };
             }
             if (recalcHours <= 0 && isWorkingDayType && unit != LeaveTimeUnit.HalfDay)
-                return new BadRequestObjectResult(ApiResponse.Fail("此區間全為國定假日或六日，無可請假的工作日。"));
+                return new BadRequestObjectResult(ApiResponse.Fail(NoLeaveHoursMessage(unit)));
             if (recalcHours <= 0)
                 return new BadRequestObjectResult(ApiResponse.Fail("時數必須大於 0。"));
             if (unit == LeaveTimeUnit.HalfDay && recalcHours % 4m != 0m)
                 return new BadRequestObjectResult(ApiResponse.Fail("特休／補休／高階主管假需以半天（4 小時）為單位。"));
             if (unit == LeaveTimeUnit.Day && recalcHours % 8m != 0m)
                 return new BadRequestObjectResult(ApiResponse.Fail("此假別需以整天（8 小時）為單位。"));
-            if (unit == LeaveTimeUnit.Hour && recalcHours % 1m != 0m)
-                return new BadRequestObjectResult(ApiResponse.Fail("小時單位必須為整數（整點計時）。"));
+            if (unit == LeaveTimeUnit.Hour && recalcHours % 0.5m != 0m)
+                return new BadRequestObjectResult(ApiResponse.Fail("時數必須以 0.5 小時為單位。"));
             item.Hours = recalcHours;
         }
 
@@ -1132,7 +1123,7 @@ public sealed class LeaveRequestHandler(
                     return new BadRequestObjectResult(ApiResponse.Fail(
                         $"尚未匯入 {yearLabel} 年行事曆，無法計算扣除假日後的請假時數，請先於「行事曆設定」匯入。"));
                 if (hours <= 0)
-                    return new BadRequestObjectResult(ApiResponse.Fail("此區間全為國定假日或六日，無可請假的工作日。"));
+                    return new BadRequestObjectResult(ApiResponse.Fail(NoLeaveHoursMessage(LeaveTimeUnit.Hour)));
                 item.Hours = hours;
             }
         }

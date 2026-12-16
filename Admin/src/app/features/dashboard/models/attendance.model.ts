@@ -43,11 +43,13 @@ export interface TodayAttendance {
   canClockInOut: boolean;
   /** 不可打卡時的說明，可直接顯示給使用者 */
   clockLockReason?: string | null;
-  /** 應下班時間 ＝ 實際上班打卡 ＋ 9 小時（請上午半天假者為 ＋4 小時）；尚未打上班卡為 null */
+  /** 應下班時間 ＝ 實際上班打卡 ＋ 9 小時，依當日請假調整（請到下班者為假開始時刻）；尚未打上班卡為 null */
   expectedClockOutTime?: string | null;
   /** 正常下班帶終點（公司預設與自訂上下班時段皆為應下班 +30 分），晚於此即逾時 */
   normalClockOutUntil?: string | null;
-  /** 今日遲到界線（公司 09:30、自訂上下班時段 S+10 分、請上午半天假者 13:05），晚於此打上班卡須填遲到原因；未切換為 null */
+  /** 早於此刻打下班卡才算早退；一般等於應下班時間，請到下班者往前留 5 分鐘交接 */
+  earlyLeaveBefore?: string | null;
+  /** 今日遲到界線（公司 09:30、自訂上下班時段 S+10 分、一上班就請假者為該回來的時刻 +5 分），晚於此打上班卡須填遲到原因；未切換為 null */
   lateAfter?: string | null;
   /** 今日下班打卡時填的專案工時佔比（尚未下班或系統補卡為空陣列） */
   projectAllocations?: ProjectAllocation[];

@@ -12,7 +12,7 @@ import {
   LEAVE_TYPE_GROUPS, LEAVE_TYPE_LABELS, LEAVE_TYPE_DAYS_LIMIT, LEAVE_TIME_UNIT,
   BEREAVEMENT_GROUPS, BEREAVEMENT_RELATIONSHIP_LABELS, BEREAVEMENT_DAYS,
   BereavementRelationship, WORKING_DAY_LEAVE_TYPES, WorkingDaysResult,
-  WORKDAY_START_HOUR, WORKDAY_END_HOUR, LUNCH_END_HOUR,
+  LUNCH_END_HOUR,
   halfDayAmStartHour, halfDayAmEndHour,
 } from '../../models/leave-request.model';
 import {JobTitleService} from '../../../job-titles/services/job-title.service';
@@ -221,8 +221,8 @@ export class LeaveRequestForm implements OnInit {
     return this.calculatedHours / 8 > q.dailyYearAvailable;
   }
 
-  /** 整點小時選項（0 ~ 23） */
-  readonly hourOptions: number[] = Array.from({length: 24}, (_, i) => i);
+  /** 整點與半點選項（0 ~ 23.5，以小時為單位，9.5 ＝ 09:30） */
+  readonly hourOptions: number[] = Array.from({length: 48}, (_, i) => i / 2);
 
   form = this.fb.group({
     leaveType:               ['annual' as LeaveType, Validators.required],
@@ -230,7 +230,7 @@ export class LeaveRequestForm implements OnInit {
     // 日期（yyyy-MM-dd）：Hour / HalfDay / Day / Maternity 共用
     startDate:               [''],
     endDate:                 [''],
-    // Hour 模式：整點小時下拉（0 ~ 23）
+    // Hour 模式：整點 / 半點下拉（0 ~ 23.5）
     startHour:               [9 as number],
     endHour:                 [18 as number],
     // HalfDay 模式：時段
@@ -244,9 +244,9 @@ export class LeaveRequestForm implements OnInit {
     reason:                  [''],
   });
 
-  /** 將整數小時轉為 HH:00 顯示 */
+  /** 將小時數轉為 HH:mm（9.5 → 09:30） */
   formatHour(h: number): string {
-    return `${String(h).padStart(2, '0')}:00`;
+    return `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`;
   }
 
   /** 當前選擇的假別 */
@@ -327,7 +327,7 @@ export class LeaveRequestForm implements OnInit {
       const endMs = endD.getTime() + eHour * 3600_000;
       const diff = endMs - startMs;
       if (diff <= 0) return 0;
-      return Math.round(diff / 3600_000);
+      return diff / 3600_000;
     }
 
     if (unit === 'day') {
@@ -723,10 +723,12 @@ export class LeaveRequestForm implements OnInit {
 
   /**
    * 工作日型 hour 假別（事假 / 家庭照顧假 / 病假 / 產檢假 / 陪產假）：逐日累加，只算工作日。
-   * 同日 → endHour − startHour（維持既有單日語意，不扣午休）；
-   * 跨日 → 首日 clamp(17 − startHour, 0, 8) + 中間工作日各 8 小時 + 末日 clamp(endHour − 8, 0, 8)；
+   * 每日時數走 _hourLeaveHours（新制扣除午休、單日上限 8 小時；舊制單不扣）；
+   * 同日 → startHour ~ endHour；
+   * 跨日 → 首日 startHour ~ 下班 + 中間工作日各 8 小時 + 末日 上班 ~ endHour，
+   *   上下班時刻由 working-days 端點依起始日帶回（新舊制不同）；
    * 落在假日的日期一律 0，且不把時段挪到相鄰工作日。
-   * 須與後端 LeaveRequestHandler.ComputeHourUnitHoursAsync 保持同步。
+   * 須與後端 LeaveDayExpander.ExpandHourUnit 保持同步。
    */
   private computeHourUnitHours(res: WorkingDaysResult): number {
     const sDate = this.form.get('startDate')?.value;
@@ -737,20 +739,31 @@ export class LeaveRequestForm implements OnInit {
 
     const workingSet = new Set(res.workingDates.map(d => d.slice(0, 10)));
     if (sDate === eDate) {
-      return workingSet.has(sDate) ? Math.max(0, eHour - sHour) : 0;
+      return workingSet.has(sDate) ? this._hourLeaveHours(res, sHour, eHour) : 0;
     }
 
     let total = 0;
     for (const d of workingSet) {
-      if (d === sDate)      total += this._clamp(WORKDAY_END_HOUR - sHour, 0, 8);
-      else if (d === eDate) total += this._clamp(eHour - WORKDAY_START_HOUR, 0, 8);
+      if (d === sDate)      total += Math.min(this._hourLeaveHours(res, sHour, res.workdayEndHour), 8);
+      else if (d === eDate) total += Math.min(this._hourLeaveHours(res, res.workdayStartHour, eHour), 8);
       else                  total += 8;
     }
     return total;
   }
 
-  private _clamp(v: number, min: number, max: number): number {
-    return Math.min(Math.max(v, min), max);
+  /** 單日小時假時數，須與後端 WorkdaySchedule.HourLeaveHours 同步 */
+  private _hourLeaveHours(res: WorkingDaysResult, from: number, to: number): number {
+    if (to <= from) return 0;
+    if (res.lunchStartHour === null || res.lunchEndHour === null) return to - from;
+    const lunch = Math.max(0, Math.min(to, res.lunchEndHour) - Math.max(from, res.lunchStartHour));
+    return Math.min(to - from - lunch, 8);
+  }
+
+  /** 時數欄的午休說明（舊制單不扣午休，不顯示） */
+  get lunchNote(): string {
+    const wd = this.workingDaysResult();
+    if (!wd || wd.lunchStartHour === null || wd.lunchEndHour === null) return '';
+    return `，午休 ${this.formatHour(wd.lunchStartHour)}–${this.formatHour(wd.lunchEndHour)} 不計入`;
   }
 
   /**
@@ -1126,10 +1139,8 @@ export class LeaveRequestForm implements OnInit {
       endD.setDate(endD.getDate() + 55);
       endDateStr = `${this._formatDate(endD)}T00:00:00`;
     } else if (unit === 'hour') {
-      const sh = String(v.startHour ?? 0).padStart(2, '0');
-      const eh = String(v.endHour ?? 0).padStart(2, '0');
-      startDateStr = `${v.startDate}T${sh}:00:00`;
-      endDateStr = `${v.endDate}T${eh}:00:00`;
+      startDateStr = `${v.startDate}T${this.formatHour(v.startHour ?? 0)}:00`;
+      endDateStr = `${v.endDate}T${this.formatHour(v.endHour ?? 0)}:00`;
     } else if (unit === 'day') {
       startDateStr = `${v.startDate}T00:00:00`;
       // 育嬰留停(單日)：一次申請一日，結束日恆等於起始日
@@ -1203,19 +1214,19 @@ export class LeaveRequestForm implements OnInit {
     return `${y}-${m}-${dd}`;
   }
 
-  /** 將既有記錄的 date / datetime 拆成 (yyyy-MM-dd, hour) 供 Hour 模式回填 */
+  /** 將既有記錄的 date / datetime 拆成 (yyyy-MM-dd, hour；半點為 .5) 供 Hour 模式回填 */
   private _splitDateHour(date: Date | string): {date: string; hour: number} {
     const d = date instanceof Date ? date : new Date(date);
     if (isNaN(d.getTime())) return {date: '', hour: 0};
     const parts = new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'Asia/Taipei',
       year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', hour12: false,
+      hour: '2-digit', minute: '2-digit', hour12: false,
     }).formatToParts(d);
     const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00';
     return {
       date: `${get('year')}-${get('month')}-${get('day')}`,
-      hour: Number(get('hour')),
+      hour: Number(get('hour')) + (Number(get('minute')) >= 30 ? 0.5 : 0),
     };
   }
 

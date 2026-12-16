@@ -55,7 +55,7 @@ public static class DisasterLeaveAdjuster
     /// <summary>
     /// 套用停班時段後，這一天剩餘的請假時數。
     /// 全天停班 → 0；上午 / 下午停班 → 該半天部分扣掉（整日請假 8h → 4h、同半天的半天假 → 0、另一半天的半天假不變）；
-    /// 小時假（partial）依與停班時段的重疊小時扣除（沿用既有「整點差、不扣午休」語意）。
+    /// 小時假（partial）依與停班時段的重疊小時扣除（與請假時數同一算法：新制扣除午休）。
     /// </summary>
     public static decimal RemainingHours(LeaveDay day, string disasterSegment, WorkdaySchedule sch)
     {
@@ -76,7 +76,7 @@ public static class DisasterLeaveAdjuster
             {
                 var lo = day.Start > wStart ? day.Start : wStart;
                 var hi = day.End   < wEnd   ? day.End   : wEnd;
-                var overlap = hi > lo ? (decimal)(hi - lo).TotalHours : 0m;
+                var overlap = sch.HourLeaveHours(lo, hi);
                 return Math.Max(0m, day.Hours - Math.Round(overlap, 1));
             }
         }

@@ -193,13 +193,16 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
 
         // 5. 查詢該月已核准的事假/病假/生理假/家庭照顧假時數（按員工 + 假別分組）
         //    事假/病假/家庭照顧假為「小時」單位，以 SUM(Hours) 累計，C# 端再 ÷ 8 換算天數
+        //    ⚠ LastDay 是當月最後一天的 00:00，而小時假的 StartDate 帶時刻（09:00）：只比 StartDate <= LastDay
+        //    會漏掉「月底當天請、當天結束」的假，故另補 EndDate < 次月 1 日。月底開始且跨到次月者刻意不納入 ——
+        //    它已由次月扣整張，納入會變成兩個月各扣一次。
         const string leaveSql = """
             SELECT lr.EmployeeId, lr.LeaveType,
                    SUM(lr.Hours) AS TotalHours
             FROM LeaveRequests lr
             WHERE lr.ApprovalStatus = 'approved'
               AND lr.LeaveType IN ('personal', 'sick', 'menstrual', 'family_care')
-              AND lr.StartDate <= @LastDay
+              AND (lr.StartDate <= @LastDay OR lr.EndDate < @NextMonthFirstDay)
               AND lr.EndDate   >= @FirstDay
               AND (@EmployeeId IS NULL OR lr.EmployeeId = @EmployeeId)
             GROUP BY lr.EmployeeId, lr.LeaveType
@@ -243,7 +246,7 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             SELECT lr.EmployeeId, lr.LeaveType, lr.StartDate, lr.EndDate, lr.Hours
             FROM LeaveRequests lr
             WHERE lr.ApprovalStatus = 'approved'
-              AND lr.StartDate <= @LastDay
+              AND (lr.StartDate <= @LastDay OR lr.EndDate < @NextMonthFirstDay)
               AND lr.EndDate   >= @FirstDay
               AND (@EmployeeId IS NULL OR lr.EmployeeId = @EmployeeId)
             ORDER BY lr.StartDate
@@ -286,7 +289,7 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
 
         // 事假/病假天數：Dictionary<(EmployeeId, LeaveType), TotalDays (decimal)>
         // TotalHours ÷ 8 = 實際天數（保留小數，例如 2 小時 = 0.25 天）
-        var leaveRecords = (await db.QueryAsync<dynamic>(leaveSql, new { FirstDay = firstDay, LastDay = lastDay, EmployeeId = employeeId }))
+        var leaveRecords = (await db.QueryAsync<dynamic>(leaveSql, new { FirstDay = firstDay, LastDay = lastDay, NextMonthFirstDay = firstDay.AddMonths(1), EmployeeId = employeeId }))
             .ToList();
         var leaveDaysMap = new Dictionary<(Guid, string), decimal>();
         foreach (var lr in leaveRecords)
@@ -298,7 +301,7 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
             .ToDictionary(r => (Guid)r.EmployeeId, r => (decimal)r.TotalHours);
 
         // 請假明細：Dictionary<EmployeeId, LeaveDetailDto[]>
-        var leaveDetails = (await db.QueryAsync<dynamic>(leaveDetailSql, new { FirstDay = firstDay, LastDay = lastDay, EmployeeId = employeeId }))
+        var leaveDetails = (await db.QueryAsync<dynamic>(leaveDetailSql, new { FirstDay = firstDay, LastDay = lastDay, NextMonthFirstDay = firstDay.AddMonths(1), EmployeeId = employeeId }))
             .GroupBy(r => (Guid)r.EmployeeId)
             .ToDictionary(
                 g => g.Key,
