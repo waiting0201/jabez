@@ -65,7 +65,7 @@ public static class ClockRules
 
 /// <summary>
 /// 某人某天的打卡判定（遲到界線／應下班時間／早退界線／下班三態）的**單一真相**，純函式。
-/// 由「當日適用時段＋個人打卡參數＋當日已核准請假」建立，打卡端、首頁、下班提醒共用。
+/// 由「當日適用時段＋個人打卡參數＋當日已核准請假」建立，打卡端、首頁、下班提醒、登入自動補下班卡共用。
 ///
 /// 請假對判定的影響（2026-12-16，原本凡是上午有假一律「應下班＝上班打卡＋4 小時」，且下午請假不影響早退）：
 /// <list type="bullet">
@@ -105,10 +105,23 @@ public sealed class ClockDayRule
     {
         profile ??= ClockProfile.Company;
         day = day.Date;
+        return Build(leaves.Select(l => ToBlock(day, l, schedule, profile)), schedule, profile);
+    }
 
+    /// <summary>
+    /// 由已逐日展開的請假（<see cref="LeaveDayExpander"/> 產出、需為同一天）建立，供登入自動補下班卡使用。
+    /// 一律套公司時段（補卡本來就不套自訂上下班時段）。
+    /// </summary>
+    public static ClockDayRule Create(IEnumerable<LeaveDay> dayLeaves, WorkdaySchedule schedule) =>
+        Build(dayLeaves.Select(d => new Block(d.Start, d.End,
+                StartIsHalfDay: d.Segment == LeaveDaySegments.Pm,
+                EndIsHalfDay:   d.Segment == LeaveDaySegments.Am)),
+            schedule, ClockProfile.Company);
+
+    private static ClockDayRule Build(IEnumerable<Block> blocks, WorkdaySchedule schedule, ClockProfile profile)
+    {
         var merged = new List<Block>();
-        foreach (var b in leaves.Select(l => ToBlock(day, l, schedule, profile))
-                     .Where(b => b.End > b.Start).OrderBy(b => b.Start).ThenBy(b => b.End))
+        foreach (var b in blocks.Where(b => b.End > b.Start).OrderBy(b => b.Start).ThenBy(b => b.End))
         {
             // 相連或中間只隔午休的兩段假視為同一段（例：09:00–12:30 ＋ 13:30–18:00）
             if (merged.Count > 0 && schedule.NetHours(merged[^1].End, b.Start) == 0m)
