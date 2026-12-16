@@ -18,7 +18,7 @@ namespace Jabez.Api.Services;
 ///
 /// 兩種缺口（2026-10 防灌工時後；原有的第三種「補加班結束卡」已**取消**）：
 ///   ① 有下班卡或加班卡、沒有上班卡 → 補上班卡（僅工作日，時間為當日應出勤起）
-///   ② 有上班卡、沒有下班卡         → 補下班卡（上班 + 9 小時，被請假蓋掉時提前）
+///   ② 有上班卡、沒有下班卡         → 補下班卡（上班 + 9 小時；新制依當日請假調整，被請假蓋掉時提前）
 ///      —— 僅在「該日是該員工的工作日」且「當日並非全日請假」才補。
 ///         2026-10-07 拿掉「上班打卡時間須落在應出勤起點 −2h～+3h」的合理性檢查：
 ///         遲到很久才到班（例：14:58 上班）的人也確實來過，不補的話整天沒有下班時間。
@@ -34,7 +34,7 @@ namespace Jabez.Api.Services;
 /// </summary>
 public static class AttendanceAutoClockService
 {
-    /// <summary>自動補下班卡的時數＝標準工時 + 午休（一律 +9，不分上下午打卡）</summary>
+    /// <summary>自動補下班卡的時數＝標準工時 + 午休（+9，不分上下午打卡）；新制當日有請假者改走 <see cref="ClockDayRule"/></summary>
     private const int AutoClockOutHours =
         WorkdayHours.FullDayHours + (WorkdayHours.LunchEndHour - WorkdayHours.LunchStartHour);
 
@@ -101,9 +101,10 @@ public static class AttendanceAutoClockService
         {
             var date   = record.RecordDate.Date;
             // 該日適用的工作時段依「該日日期」與切換日選用（舊制 08:00–17:00 / 新制 09:00–18:00）
+            var schedule  = workdays.ScheduleFor(date);
+            var dayLeaves = leavesByDay.TryGetValue(date, out var found) ? found : [];
             var window = ExpectedWorkWindow.Compute(
-                date, leavesByDay.TryGetValue(date, out var dayLeaves) ? dayLeaves : [],
-                workdays.ScheduleFor(date),
+                date, dayLeaves, schedule,
                 disasterByDate.TryGetValue((user.Id, date), out var dz) ? dz.Segment : null);
 
             // ① 補上班卡：僅工作日、當日並非全日請假
@@ -120,13 +121,17 @@ public static class AttendanceAutoClockService
             // ② 補下班卡＝上班打卡時間 + 9 小時。
             //    刻意不用 SystemSetting.WorkEndTime —— 該設定只服務打卡提醒的時點判斷，
             //    且固定補到 18:00 會讓早到 / 晚到者的工時失真。
+            //    新制（2026-12-16）：早上請假、晚點才來者依 ClockDayRule 算應下班時間
+            //    （上午半天假 +4、09:00–11:00 事假 11:00 到 → 18:00），原本一律 +9 會補成 20:00 甚至 22:00。
             //    ⚠️ 只有「當日有假把下班時段蓋掉」時才提前（EndAdjustedByLeave 為閘門）：
             //    無請假時 window.End 恆為 17:00，無條件取 min 會把 09:00 上班者從 18:00 壓成 17:00。
             if (record.ClockInTime is { } clockIn && record.ClockOutTime is null
                 && window.Start is not null      // 全日請假卻有上班卡屬異常，不補，留紅字由 HR 判斷
                 && workingDates?.Contains(date) == true)
             {
-                var target = clockIn.AddHours(AutoClockOutHours);
+                var target = schedule == WorkdayHours.Flexible
+                    ? ClockDayRule.Create(dayLeaves, schedule).ExpectedClockOut(clockIn)
+                    : clockIn.AddHours(AutoClockOutHours);
                 if (window.EndAdjustedByLeave && window.End is { } expectedEnd
                     && expectedEnd < target && expectedEnd > clockIn)
                     target = expectedEnd;
