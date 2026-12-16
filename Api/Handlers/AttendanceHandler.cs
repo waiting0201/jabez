@@ -201,8 +201,8 @@ public sealed class AttendanceHandler(
                     ClockDayPolicy.ClockInOutLockReason(ctx.DayType, ctx.IsActivityAssignee)!);
 
             // 上班打卡鍵 08:30（自訂時段者為上班前 30 分）才開放。
-            // **請了上午半天假的人不適用** —— 他本來就是 13:00 才來。
-            if (!ctx.AfternoonOnly && TimeOnly.FromDateTime(now) < ctx.Profile.OpenFrom)
+            // **一上班就請假的人不適用** —— 他本來就是晚點才來。
+            if (!ctx.Rule.ArrivesAfterLeave && TimeOnly.FromDateTime(now) < ctx.Profile.OpenFrom)
                 throw AppException.BadRequest(
                     $"上班打卡於 {ctx.Profile.OpenFrom:HH\\:mm} 開放，請稍候再打卡。");
         }
@@ -217,13 +217,13 @@ public sealed class AttendanceHandler(
                 ? "您今日已全日請假，無法打上班卡。"
                 : $"您今日有已核准的請假，應出勤時段已於 {notAfter:HH\\:mm} 結束，無法打上班卡。");
 
-        // 遲到：超過準時界線（公司 09:30、自訂時段 S+2 分、上午請假者 13:05）須填遲到原因（2026-10-06）。
+        // 遲到：超過準時界線（公司 09:30、自訂時段 S+10 分、一上班就請假者為假結束 +5 分）須填遲到原因（2026-10-06）。
         // 出差只是出缺勤紀錄上的標記，不影響遲到判定與原因必填（2026-10-12）。
         if (ctx.Flexible && !ctx.LateExempt
-            && ClockRules.IsLate(now, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile)
+            && ctx.Rule.IsLate(now)
             && string.IsNullOrWhiteSpace(body.Reason))
             throw AppException.BadRequest(
-                $"已超過 {ClockRules.LateThreshold(ctx.Schedule, ctx.AfternoonOnly, ctx.Profile):HH\\:mm}，請填寫遲到原因。");
+                $"已超過 {ctx.Rule.LateThreshold:HH\\:mm}，請填寫遲到原因。");
 
         if (record is null)
         {
@@ -281,7 +281,7 @@ public sealed class AttendanceHandler(
         var kind = ClockOutKind.Normal;
         if (ctx.Flexible && !ctx.EarlyExempt && record.ClockInTime is { } clockIn)
         {
-            kind = ClockRules.ResolveClockOutKind(clockIn, now, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile);
+            kind = ctx.Rule.ResolveClockOutKind(clockIn, now);
 
             if (kind != ClockOutKind.Normal && string.IsNullOrWhiteSpace(body.Reason))
                 throw AppException.BadRequest(kind == ClockOutKind.Early
@@ -798,7 +798,7 @@ public sealed class AttendanceHandler(
 
         ClockOutKind? kind = ctx.EarlyExempt ? ClockOutKind.Normal
             : record.ClockInTime is { } inAt && record.ClockOutTime is { } outAt
-            ? ClockRules.ResolveClockOutKind(inAt, outAt, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile)
+            ? ctx.Rule.ResolveClockOutKind(inAt, outAt)
             : null;
         RefreshExceptionFlags(record, ctx, kind);
         if (kind is null) record.IsEarlyLeave = false;
@@ -942,11 +942,11 @@ public sealed class AttendanceHandler(
     /// </summary>
     /// <summary>
     /// 今日打卡的共用判定原料：是否已切換新制、當日日別、是否為活動日預定人力、
-    /// 以及「是否只上下午」（請了上午半天假 → 應下班時間改為上班打卡 ＋ 4 小時）。
+    /// 以及依當日請假算好的遲到 / 應下班 / 早退規則（<see cref="ClockDayRule"/>）。
     /// </summary>
     private readonly record struct ClockContext(
         bool Flexible, string DayType, bool IsActivityAssignee,
-        WorkdaySchedule Schedule, bool AfternoonOnly, ClockProfile Profile,
+        WorkdaySchedule Schedule, ClockDayRule Rule, ClockProfile Profile,
         string? DisasterSegment = null)
     {
         /// <summary>天然災害停班（颱風假）：全天 / 上午停班者上班不判遲到（仍可打卡，照平日計薪）</summary>
@@ -967,7 +967,7 @@ public sealed class AttendanceHandler(
         record.IsLate = record.ClockInTime is { } ci
                      && !record.IsClockInAuto            // 系統補卡不是本人遲到
                      && !ctx.LateExempt                  // 颱風假停班時段內不判遲到
-                     && ClockRules.IsLate(ci, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile);
+                     && ctx.Rule.IsLate(ci);
 
         if (clockOutKind is { } kind)
             record.IsEarlyLeave = kind == ClockOutKind.Early;
@@ -991,21 +991,18 @@ public sealed class AttendanceHandler(
         var disasterSeg = (await disasterReader.GetForUserOnAsync(userId, now.Date))?.Segment;
 
         if (!flexible)
-            return new ClockContext(false, WorkDayTypes.Work, false, schedule, false, ClockProfile.Company, disasterSeg);
+            return new ClockContext(false, WorkDayTypes.Work, false, schedule,
+                ClockDayRule.Create(now, [], schedule), ClockProfile.Company, disasterSeg);
 
         var dayType    = await shiftReader.ResolveDayTypeAsync(userId, now.Date);
         var isAssignee = await shiftReader.IsActivityAssigneeAsync(userId, now.Date);
 
-        // 「只上下午」＝當日有一段假從上班時刻起、在半天分界（13:00）前結束
-        var leaves = await reader.GetLeavesOnDateAsync(userId, DateOnly.FromDateTime(now));
-        var dayStart = now.Date.Add(schedule.Start.ToTimeSpan());
-        var boundary = now.Date.Add(schedule.HalfDayPmStart.ToTimeSpan());
-        bool afternoonOnly = leaves.Any(l => l.StartDate <= dayStart && l.EndDate > dayStart && l.EndDate <= boundary);
-
         // 自訂上下班時段（賣店等）只在新制生效，舊制分支一律走公司預設
         var profile = await workPattern.GetClockProfileAsync(userId);
+        var leaves  = await reader.GetLeavesOnDateAsync(userId, DateOnly.FromDateTime(now));
+        var rule    = ClockDayRule.Create(now, leaves, schedule, profile);
 
-        return new ClockContext(true, dayType, isAssignee, schedule, afternoonOnly, profile, disasterSeg);
+        return new ClockContext(true, dayType, isAssignee, schedule, rule, profile, disasterSeg);
     }
 
     private async Task EnsureNotOnLeaveAsync(
@@ -1149,13 +1146,17 @@ public sealed class AttendanceHandler(
             ? ClockDayPolicy.ClockInOutLockReason(ctx.DayType, ctx.IsActivityAssignee)
             : null;
         DateTime? expectedOut = ctx.Flexible && record?.ClockInTime is { } ci
-            ? ClockRules.ExpectedClockOut(ci, ctx.Schedule, ctx.AfternoonOnly, ctx.Profile)
+            ? ctx.Rule.ExpectedClockOut(ci)
+            : null;
+        // 早退界線：一般等於應下班時間；請到下班者往前留 5 分鐘交接
+        DateTime? earlyLeaveBefore = ctx.Flexible && record?.ClockInTime is { } ciEarly
+            ? ctx.Rule.EarlyLeaveBefore(ciEarly)
             : null;
         // 正常下班帶的終點（公司預設 T+30 分、自訂時段 E+30 分），前端據此判斷逾時、不再寫死 30 分
         DateTime? normalOutUntil = expectedOut?.AddMinutes(ctx.Profile.GraceMinutes);
         // 遲到界線：前端據此決定上班打卡是否先開原因對話框（與 ClockInAsync 擋件同一函式）
         DateTime? lateAfter = ctx.Flexible
-            ? now.Date.Add(ClockRules.LateThreshold(ctx.Schedule, ctx.AfternoonOnly, ctx.Profile).ToTimeSpan())
+            ? now.Date.Add(ctx.Rule.LateThreshold.ToTimeSpan())
             : null;
 
         // 加班開始卡的時間規則（與 OvertimeStartAsync 同一函式）：未到最早可打時間 → 前端據此停用按鈕
@@ -1185,6 +1186,7 @@ public sealed class AttendanceHandler(
             ClockLockReason:      lockReason,
             ExpectedClockOutTime: expectedOut,
             NormalClockOutUntil:  normalOutUntil,
+            EarlyLeaveBefore:     earlyLeaveBefore,
             LateAfter:            lateAfter);
 
         return record is null
@@ -1208,6 +1210,7 @@ public sealed class AttendanceHandler(
                 ClockLockReason:      flexFields.ClockLockReason,
                 ExpectedClockOutTime: flexFields.ExpectedClockOutTime,
                 NormalClockOutUntil:  flexFields.NormalClockOutUntil,
+                EarlyLeaveBefore:     flexFields.EarlyLeaveBefore,
                 LateAfter:            flexFields.LateAfter,
                 ProjectAllocations:   allocations,
                 ProjectAllocationRequired: allocationRequired,
@@ -1225,6 +1228,7 @@ public sealed class AttendanceHandler(
                 ClockLockReason      = flexFields.ClockLockReason,
                 ExpectedClockOutTime = flexFields.ExpectedClockOutTime,
                 NormalClockOutUntil  = flexFields.NormalClockOutUntil,
+                EarlyLeaveBefore     = flexFields.EarlyLeaveBefore,
                 LateAfter            = flexFields.LateAfter,
                 ProjectAllocations   = allocations,
                 ProjectAllocationRequired = allocationRequired,

@@ -95,7 +95,7 @@
               <!-- 當前單位提示 -->
               <div class="text-muted small mt-1">
                 @switch (selectedUnit) {
-                  @case ('hour') { 時間單位：<strong>小時（整點）</strong>，下拉只顯示整點 }
+                  @case ('hour') { 時間單位：<strong>小時</strong>，可選整點或半點（最小 0.5 小時） }
                   @case ('half_day') { 時間單位：<strong>半天</strong>（4 小時） }
                   @case ('day') { 時間單位：<strong>整天</strong>（8 小時） }
                 }
@@ -462,7 +462,7 @@
               </div>
             }
 
-            <!-- Hour 模式：日期 + 整點小時下拉 -->
+            <!-- Hour 模式：日期 + 整點 / 半點下拉 -->
             @if (selectedUnit === 'hour') {
               <div class="row g-3 mb-4">
                 <div class="col-12 col-md-6">
@@ -490,7 +490,7 @@
                   </div>
                 </div>
                 <div class="col-12">
-                  <label class="form-label fw-500">時數<span class="text-muted fw-400 small ms-1">（跨日時只計工作日，國定假日與六日不列入）</span></label>
+                  <label class="form-label fw-500">時數<span class="text-muted fw-400 small ms-1">（只計工作日{{ lunchNote }}）</span></label>
                   <div class="form-control bg-[var(--bg-elevated)]" style="pointer-events: none">{{ calculatedDisplay }}</div>
                 </div>
               </div>

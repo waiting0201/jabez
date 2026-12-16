@@ -58,7 +58,7 @@ public sealed class ShiftScheduleReminderAdminHandler(
     /// <list type="number">
     ///   <item>今天有哪些人打了上班卡、還沒打下班卡（<b>含 ClockInTime 的值</b> ——
     ///         舊制 SQL 只用 NOT EXISTS 判有沒有打卡，沒把值撈出來，新制算不出個人時點）</item>
-    ///   <item>每個人的提醒時點（實際上班打卡 ＋ 9 小時 − 2 分；請上午半天假者 ＋4 小時）</item>
+    ///   <item>每個人的提醒時點（實際上班打卡 ＋ 9 小時 − 2 分；依當日請假調整）</item>
     ///   <item>此刻（或 <c>at</c> 指定的時刻）誰會被推、誰因**每人每日去重**而跳過</item>
     /// </list>
     ///
@@ -85,15 +85,17 @@ public sealed class ShiftScheduleReminderAdminHandler(
         var rows = candidates.Select(c =>
         {
             var profile  = ClockProfile.For(c.CustomWorkStartTime, c.CustomWorkEndTime);
-            var remindAt = ClockRules.ExpectedClockOut(c.ClockInTime, schedule, c.AfternoonOnly, profile).AddMinutes(-2);
+            var rule     = ClockDayRule.Create(now, c.Leaves, schedule, profile);
+            var remindAt = rule.ExpectedClockOut(c.ClockInTime).AddMinutes(-2);
+            var handover = rule.ClockOutRemindedAtHandover(c.ClockInTime);   // 12:55 已推過，不再推
             var alreadyPushed = pushed.Contains(c.UserId);
-            var due = !alreadyPushed && now >= remindAt && now < remindAt.AddMinutes(30);
+            var due = !alreadyPushed && !handover && now >= remindAt && now < remindAt.AddMinutes(30);
 
             return new
             {
                 c.UserName,
                 ClockIn       = c.ClockInTime.ToString("HH:mm"),
-                c.AfternoonOnly,
+                Leaves        = c.Leaves.Select(l => $"{l.StartDate:MM/dd HH:mm}–{l.EndDate:MM/dd HH:mm}"),
                 CustomHours   = profile.IsCustom ? $"{c.CustomWorkStartTime}–{c.CustomWorkEndTime}" : null,
                 ExpectedOut   = remindAt.AddMinutes(2).ToString("HH:mm"),
                 RemindAt      = remindAt.ToString("HH:mm"),

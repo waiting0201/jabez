@@ -178,17 +178,19 @@ public sealed record TodayAttendanceDto(
     /// <summary>不可打卡時的說明，可直接顯示給使用者</summary>
     string? ClockLockReason = null,
     /// <summary>
-    /// 應下班時間 ＝ 實際上班打卡 ＋ 9 小時（請了上午半天假者為 ＋4 小時）；
+    /// 應下班時間 ＝ 實際上班打卡 ＋ 9 小時，依當日請假調整（見 ClockDayRule）；
     /// 設有自訂上下班時段者（賣店等）為當日固定下班時刻。
     /// 供前端在確認對話框顯示「目前出勤 X 小時 Y 分」與判斷是否要顯示原因欄位。
     /// 尚未打上班卡時為 null。
     /// </summary>
     DateTime? ExpectedClockOutTime = null,
-    /// <summary>正常下班帶終點（應下班 ＋ 容許帶：公司預設 30 分、自訂上下班時段 5 分），晚於此即逾時。</summary>
+    /// <summary>正常下班帶終點（應下班 ＋ 容許帶：公司預設 30 分、自訂上下班時段 30 分），晚於此即逾時。</summary>
     DateTime? NormalClockOutUntil  = null,
+    /// <summary>早於此刻打下班卡才算早退；一般等於應下班時間，請到下班者往前留 5 分鐘交接。</summary>
+    DateTime? EarlyLeaveBefore     = null,
     /// <summary>
-    /// 今日遲到界線（超過即為遲到、上班打卡須填遲到原因）：公司 09:30、自訂時段 S+2 分、
-    /// 請上午半天假者 13:05（見 ClockRules.LateThreshold）。未切換時為 null。
+    /// 今日遲到界線（超過即為遲到、上班打卡須填遲到原因）：公司 09:30、自訂時段 S+10 分、
+    /// 一上班就請假者為該回來的時刻 +5 分（見 ClockDayRule.LateThreshold）。未切換時為 null。
     /// </summary>
     DateTime? LateAfter = null,
     /// <summary>

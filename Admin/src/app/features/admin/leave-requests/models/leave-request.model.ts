@@ -82,13 +82,6 @@ export const WORKING_DAY_LEAVE_TYPES: LeaveType[] =
    'prenatal_checkup', 'paternity', 'menstrual', 'family_care',
    'parental_leave_daily'];
 
-/**
- * 工作日標準時段（08:00–17:00，全日 8 小時；half_day 上午的代表時刻另見 halfDayAmStartHour）。
- * 供 hour 單位跨日請假的逐日累加使用；須與後端 LeaveRequestHandler 的同名常數保持同步。
- */
-export const WORKDAY_START_HOUR = 8;
-export const WORKDAY_END_HOUR   = 17;
-
 /** 午休起訖（12:00 / 13:00），與後端 WorkdayHours.LunchStartHour / LunchEndHour 同步 */
 export const LUNCH_START_HOUR = 12;
 export const LUNCH_END_HOUR   = 13;
@@ -318,6 +311,10 @@ export interface WorkingDaysResult {
   holidayDates: string[];     // 被扣除的假日
   workingDates: string[];     // 實際請假日
   workingDays: number;        // 實際請假天數
+  workdayStartHour: number;   // 起始日適用的上班時刻（舊制 8 / 新制 9），供 hour 單位跨日末日計算
+  workdayEndHour: number;     // 起始日適用的下班時刻（舊制 17 / 新制 18），供 hour 單位跨日首日計算
+  lunchStartHour: number | null;  // 小時假扣除午休的起訖（新制 12.5 / 13.5；舊制不扣為 null）
+  lunchEndHour: number | null;
 }
 
 /**

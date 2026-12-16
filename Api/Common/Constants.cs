@@ -183,7 +183,7 @@ public static class RoleNames
 /// AuthHandler（登入時自動補打下班卡＝上班打卡時間 + FullDayHours + 午休，一律 +9）。
 /// 刻意不與 SystemSetting.WorkStartTime / WorkEndTime（預設 09:00 / 18:00）合併 ——
 /// 後者僅供打卡提醒推播的時點判斷，語意不同。
-/// 前端對應常數見 leave-request.model.ts 的 WORKDAY_START_HOUR / WORKDAY_END_HOUR，兩處須同步。
+/// 前端不另存上下班時刻常數，請假表單由 GET /leave-requests/working-days 帶回。
 /// </summary>
 public static class WorkdayHours
 {
@@ -219,7 +219,8 @@ public static class WorkdayHours
         End:            new TimeOnly(18, 0),
         HalfDayAmEnd:   new TimeOnly(13, 0),
         HalfDayPmStart: new TimeOnly(13, 0),
-        FullDayHours:   8m);
+        FullDayHours:   8m)
+    { HourLeaveExcludesLunch = true };
 
     /// <summary>
     /// 依「該筆資料自己的日期」選用時段，**不是依今天**。
@@ -296,6 +297,31 @@ public sealed record WorkdaySchedule(
     /// 也是規格 §2.1「應下班時間 ＝ 實際上班打卡時刻 ＋ 9 小時」的來源，兩處應共用本屬性。
     /// </summary>
     public decimal ClockDayHours => FullDayHours + LunchHours;
+
+    /// <summary>
+    /// 小時單位假別是否扣除午休（2026-12-16，僅新制）。舊制單當年以不扣午休送簽，
+    /// 不扣才能讓出缺勤報表的逐日時數與已存的 Hours 一致。
+    /// </summary>
+    public bool HourLeaveExcludesLunch { get; init; }
+
+    /// <summary>兩時刻之間的淨工時（起訖時間差 − 與午休重疊的部分）；訖不晚於起為 0。</summary>
+    public decimal NetHours(TimeOnly from, TimeOnly to)
+    {
+        if (to <= from) return 0m;
+        var lo = from > LunchStart ? from : LunchStart;
+        var hi = to   < LunchEnd   ? to   : LunchEnd;
+        var lunch = hi > lo ? hi - lo : TimeSpan.Zero;
+        return (decimal)(to - from - lunch).TotalHours;
+    }
+
+    /// <summary>
+    /// 小時單位假別在單日內的請假時數：新制為淨工時、單日上限 8 小時；舊制維持起訖時間差。
+    /// 送簽計算、逐日展開、颱風假退回時數共用。
+    /// </summary>
+    public decimal HourLeaveHours(TimeOnly from, TimeOnly to) =>
+        HourLeaveExcludesLunch ? Math.Min(NetHours(from, to), FullDayHours)
+        : to > from            ? (decimal)(to - from).TotalHours
+                               : 0m;
 }
 
 /// <summary>

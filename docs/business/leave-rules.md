@@ -39,7 +39,7 @@
 
 | 單位 | 換算 | 輸入 UI | 適用假別 |
 |------|------|---------|---------|
-| 小時 (`hour`) | 自然小時（**整點**）；**跨日逐日累加只算工作日** | 日期 + 整點小時下拉（分鐘僅 00） | 事假、家庭照顧假、病假、產檢假、陪產假 |
+| 小時 (`hour`) | 自然小時（**最小 0.5 小時**，2026-12-16 起）；**跨日逐日累加只算工作日** | 日期 + 整點 / 半點下拉（分鐘 00 / 30） | 事假、家庭照顧假、病假、產檢假、陪產假 |
 | 半天 (`half_day`) | 4 小時 = 半天 | 日期 + 上午/下午 選擇（**上午 09:00–13:00、下午 13:00–17:00**） | 年假、補休、高階主管假 |
 | 整天 (`day`) | 8 小時 = 1 天 | 起迄日期選擇 | 公假、婚假、產假、喪假、歲時祭儀假、流產假系列、生理假、育嬰留職停薪、育嬰留停(單日) |
 
@@ -60,7 +60,7 @@
 - **高階主管假權限閘門**：前後端皆檢查 `JobTitle.Level ≤ 3`；前端透過 JWT `job_title_level` claim 判斷選項可見性，後端在 `CreateAsync` / `UpdateAsync` / `SubmitAsync` 各階段驗證。
 - **高階主管假額度**：協理以上每年 24 天（曆年 1/1~12/31），當年度未用完歸零、隔年重新給予 24 天（2026-08 由 20 天調整）。比照年假動態計算（不儲存、不排程）。**年度基準一律為「請假起始日所屬曆年」（`item.StartDate.Year`）**，非「今天所屬年度」—— 額度上限驗證於 `ValidateLeaveQuotaAsync` 的 `senior_executive` 分支；API 端點 `GET /leave-requests/senior-executive-quota` **支援 `?year=`**（未帶或超出 2000~2100 則預設當年度），回 `year` / `totalDays` / `usedDays` / `availableDays`；前端表單以起始日年度查詢額度，起始日跨年時自動重載。
   > ⚠️ 年假（`annual`）與歲時祭儀假（`ceremonial_festival`）目前仍以 `Clock.Now.Year` 為基準（`ValidateLeaveQuotaAsync` 與其 quota endpoint），跨年送件會年度錯配，尚未比照修正。
-- **分鐘限制（小時單位）**：僅允許 `:00`（`step="3600"` 秒 = 整點步進），前後端皆驗證時數為整數倍。
+- **分鐘限制（小時單位）**：起訖僅允許 `:00` / `:30`（2026-12-16 起開放半點，原僅整點），後端以 `LeaveDayExpander.IsHalfHourMark` 驗證、時數須為 0.5 的倍數。
 
 ## 年假額度規則（依年資）
 
@@ -398,17 +398,24 @@
 
 ### 小時單位跨日的時數計算（`personal` / `family_care` / `sick` / `prenatal_checkup` / `paternity`）
 
-工作日標準時段為 **08:00–17:00（全日 8 小時）**（half_day 的上午 2026-10-21 起改為 09:00–13:00 代表時刻，時數仍 4 小時，不影響此處）。常數同步於後端 `LeaveRequestHandler.WorkdayStartHour` / `WorkdayEndHour` 與前端 `WORKDAY_START_HOUR` / `WORKDAY_END_HOUR`；演算法同步於 `ComputeHourUnitHoursAsync`（後端）與 `computeHourUnitHours`（前端）。
+工作日標準時段依**假單起始日**選用：四週彈性工時切換前 **08:00–17:00**、切換後 **09:00–18:00**（全日皆 8 小時）。
+後端單一真相為 `LeaveDayExpander.ExpandHourUnit`（送簽時數、銷假重算、出缺勤報表共用）；前端 `computeHourUnitHours` 只供顯示，上下班時刻由 `GET /leave-requests/working-days` 的 `workdayStartHour` / `workdayEndHour` 帶回，不在前端寫死。
 
 | 情境 | 時數 |
 |------|------|
-| 同日 | `endHour − startHour`（維持既有語意，不扣午休）；當日為假日 → 0，送出擋件 |
-| 跨日 · 首個工作日 | `Clamp(17 − startHour, 0, 8)` |
+| 同日 | `開始 ~ 結束` 的請假工時，可含 0.5；當日為假日、或整段落在午休 → 0，送出擋件 |
+| 跨日 · 首個工作日 | `開始 ~ 下班` 的請假工時 |
 | 跨日 · 中間工作日 | 各 8 小時 |
-| 跨日 · 末個工作日 | `Clamp(endHour − 8, 0, 8)` |
+| 跨日 · 末個工作日 | `上班 ~ 結束` 的請假工時 |
 | 落在假日的日期 | 0（且不把時段挪到相鄰工作日） |
 
-> 範例：週五 14:00 → 下週一 12:00 ＝ 3（週五）+ 0（六日）+ 4（週一）＝ **7 小時**。
+> **午休扣除（2026-12-16）**：新制（假單起始日 ≥ 切換日）的「請假工時」＝ 時間差 − 與午休 12:30–13:30 重疊的部分，**單日上限 8 小時**；
+> 單一真相 `WorkdaySchedule.HourLeaveHours`（送簽、銷假重算、報表、颱風假退回時數共用），前端由 working-days 的 `lunchStartHour` / `lunchEndHour` 同步計算。
+> 例：09:00–18:00 ＝ **8**（原本算 9、扣薪也照 9）、09:00–13:00 ＝ **3.5**、13:00–18:00 ＝ **4.5**。半天制假別不受影響，恆 4 小時。
+> - **舊制單不扣**（`HourLeaveExcludesLunch = false`），讓歷史報表與已存的 `Hours` 一致。
+> - **已送出的新制單不回溯**：`Hours` 仍為送簽當下的值（扣薪照舊值），但出缺勤報表逐日時數以現行規則展開，同一張單兩處可能差 1 小時；銷假重算會改用新規則。
+>
+> 範例（舊制時段）：週五 14:00 → 下週一 12:00 ＝ 3（週五）+ 0（六日）+ 4（週一）＝ **7 小時**。
 > 此規則同時修正了改版前「跨日以連續時鐘時數計算、會把夜間時數算進去」的問題（原本同案例為 70 小時）。
 
 ## 依請假天數決定簽核關卡（2026-07 新增）
@@ -527,7 +534,7 @@ label 星號與 placeholder 同步條件顯示。後端 `LeaveRequest.Reason` �
 | 前端 `leave-request-form` | 假別下拉選單（分群組）、條件式欄位、額度提示 |
 | 前端 `payroll-form` | 本月請假紀錄表格；育嬰留停按比例註記與**實領負數警示** |
 | `LeaveRevocation` / `LeaveRevocationDate` | Entity：銷假申請 + 逐日明細 |
-| `LeaveDayExpander` | 請假單逐日展開的單一真相（假別分類常數 `WorkingDayLeaveTypes` / `TimeUnitMap` 亦收斂於此）。2026-09 起 `LeaveDay` 除 `Date` / `Hours` 外另帶**逐日時段** `Segment`（`full` / `am` / `pm` / `partial`，見 `Constants.LeaveDaySegments`）+ `Start` / `End`（clamp 在 08:00–17:00），供出缺勤報表顯示「事假 09:00–13:00 (4h)」/「年假 上午」與 `ExpectedWorkWindow` 算應出勤時段。`Hours` 沿用既有整點差語意（不扣午休），與 `End − Start` 不必然等長 |
+| `LeaveDayExpander` | 請假單逐日展開的單一真相（假別分類常數 `WorkingDayLeaveTypes` / `TimeUnitMap` 亦收斂於此）。2026-09 起 `LeaveDay` 除 `Date` / `Hours` 外另帶**逐日時段** `Segment`（`full` / `am` / `pm` / `partial`，見 `Constants.LeaveDaySegments`）+ `Start` / `End`（clamp 在 08:00–17:00），供出缺勤報表顯示「事假 09:00–13:00 (4h)」/「年假 上午」與 `ExpectedWorkWindow` 算應出勤時段。`Hours` 小時假新制扣除午休、半天假恆 4，與 `End − Start` 不必然等長 |
 | `LeaveRevocationService.ApplyAsync()` | 銷假核准後套用到父單（逐日整組重算 Hours、全銷轉 cancelled） |
 | `LeaveRevocationHandler` | 銷假 CRUD + `revocable-dates` + `Submit`（重跑請假簽核） |
 | `LeaveRevocationReadService` | Dapper：銷假列表 / 單筆（JOIN 原假單 + 逐日明細 + 指定審核者） |

@@ -1,3 +1,5 @@
+using Jabez.Api.Models.Dtos;
+
 namespace Jabez.Api.Common;
 
 /// <summary>下班打卡的三種情形，互斥且涵蓋全部（以應下班時間 T 為界）。</summary>
@@ -59,55 +61,190 @@ public static class ClockRules
             ? actualClockIn.Date.Add((profile.FixedStart ?? schedule.Start).ToTimeSpan())
             : actualClockIn;
     }
+}
 
-    /// <summary>是否遲到（超過準時界線打上班卡）。**出差當日不判定**，由呼叫端決定是否套用。</summary>
-    public static bool IsLate(DateTime actualClockIn, ClockProfile? profile = null) =>
-        TimeOnly.FromDateTime(actualClockIn) > (profile ?? ClockProfile.Company).OnTimeUntil;
+/// <summary>
+/// 某人某天的打卡判定（遲到界線／應下班時間／早退界線／下班三態）的**單一真相**，純函式。
+/// 由「當日適用時段＋個人打卡參數＋當日已核准請假」建立，打卡端、首頁、下班提醒共用。
+///
+/// 請假對判定的影響（2026-12-16，原本凡是上午有假一律「應下班＝上班打卡＋4 小時」，且下午請假不影響早退）：
+/// <list type="bullet">
+///   <item><b>一上班就請的假</b>（半天上午假、09:00 起的小時假）→ 遲到界線為「該回來的時刻 ＋5 分」；
+///     半天假的應下班＝上班打卡 ＋4 小時，小時假＝上班打卡 ＋「假結束到 18:00 剩下的工時」（跨午休則加回午休）。</item>
+///   <item><b>請到下班的假</b>（半天下午假、蓋到應下班時間的小時假）→ 應下班＝假開始的時刻，
+///     提前 5 分鐘內離開不算早退；小時假從午休中或午休結束時起，12:30 起離開即不算早退。</item>
+///   <item>中段小時假（回來後還要上班）→ 不影響。</item>
+/// </list>
+/// 自訂上下班時段者的應下班一律為固定時刻 E，只有「請到下班的假」會讓它提前。
+/// </summary>
+public sealed class ClockDayRule
+{
+    private readonly record struct Block(TimeOnly Start, TimeOnly End, bool StartIsHalfDay, bool EndIsHalfDay);
 
-    /// <summary>
-    /// 當日的遲到界線（超過即為遲到）。一般為個人準時界線（公司 09:30、自訂時段 S+10 分）；
-    /// <paramref name="afternoonOnly"/>（請上午半天假、下午才上班）時改為 13:00 ＋ 交接容許帶 5 分 ——
-    /// 否則 13:00 準時進來的人會因「超過 09:30」被記遲到（2026-10-06 修正）。
-    /// 打卡寫旗標、必填遲到原因、首頁提示三處共用。
-    /// </summary>
-    public static TimeOnly LateThreshold(WorkdaySchedule schedule, bool afternoonOnly, ClockProfile? profile = null) =>
-        afternoonOnly
-            ? schedule.HalfDayPmStart.AddMinutes(LeaveHandoverToleranceMinutes)
-            : (profile ?? ClockProfile.Company).OnTimeUntil;
+    private readonly WorkdaySchedule _sch;
+    private readonly ClockProfile    _profile;
+    private readonly List<Block>     _blocks;
+    private readonly Block?          _leading;
 
-    /// <summary>依當日情境判斷是否遲到（見 <see cref="LateThreshold"/>）。</summary>
-    public static bool IsLate(DateTime actualClockIn, WorkdaySchedule schedule, bool afternoonOnly, ClockProfile? profile = null) =>
-        TimeOnly.FromDateTime(actualClockIn) > LateThreshold(schedule, afternoonOnly, profile);
+    private ClockDayRule(WorkdaySchedule schedule, ClockProfile profile, List<Block> blocks)
+    {
+        _sch     = schedule;
+        _profile = profile;
+        _blocks  = blocks;
 
-    /// <summary>
-    /// 應下班時間。公司預設 ＝ 實際上班打卡時刻 ＋ 9 小時（含午休），**因人而異**；
-    /// <paramref name="afternoonOnly"/>（當日請了上午半天假、下午才上班）時改為 ＋4 小時 ——
-    /// 午休已過，不再扣那 1 小時。與 §5.2 的下班提醒時點同一套算法。
-    ///
-    /// 自訂時段者（賣店）一律為**當日固定下班時刻 E**，不隨打卡時刻浮動、上午請假亦同。
-    /// </summary>
-    public static DateTime ExpectedClockOut(
-        DateTime actualClockIn, WorkdaySchedule schedule, bool afternoonOnly, ClockProfile? profile = null) =>
-        profile?.FixedEnd is { } end
-            ? actualClockIn.Date.Add(end.ToTimeSpan())
-            : actualClockIn.AddHours((double)(afternoonOnly ? schedule.FullDayHours / 2m : schedule.ClockDayHours));
+        var dayStart = Max(schedule.Start, profile.FixedStart ?? schedule.Start);
+        foreach (var b in blocks)
+            if (b.Start <= dayStart && b.End > dayStart && b.End < (profile.FixedEnd ?? schedule.End))
+                _leading = b;
+    }
 
-    /// <summary>
-    /// 下班打卡屬於哪一種情形。三者互斥且涵蓋全部：
-    /// `&lt; T` 早退／`[T, T+容許帶]` 正常／`&gt; T+容許帶` 逾時（公司預設與自訂時段皆 30 分）。
-    /// </summary>
-    public static ClockOutKind ResolveClockOutKind(
-        DateTime actualClockIn, DateTime actualClockOut, WorkdaySchedule schedule, bool afternoonOnly,
-        ClockProfile? profile = null)
+    /// <param name="day">判定的日期（跨日假單裁到當日）</param>
+    /// <param name="leaves">當日已核准且未銷假的請假</param>
+    public static ClockDayRule Create(
+        DateTime day, IEnumerable<ActiveLeaveDto> leaves, WorkdaySchedule schedule, ClockProfile? profile = null)
     {
         profile ??= ClockProfile.Company;
-        var expected = ExpectedClockOut(actualClockIn, schedule, afternoonOnly, profile);
+        day = day.Date;
 
-        if (actualClockOut < expected) return ClockOutKind.Early;
-        return actualClockOut <= expected.AddMinutes(profile.GraceMinutes)
-            ? ClockOutKind.Normal
-            : ClockOutKind.Overtime;
+        var merged = new List<Block>();
+        foreach (var b in leaves.Select(l => ToBlock(day, l, schedule, profile))
+                     .Where(b => b.End > b.Start).OrderBy(b => b.Start).ThenBy(b => b.End))
+        {
+            // 相連或中間只隔午休的兩段假視為同一段（例：09:00–12:30 ＋ 13:30–18:00）
+            if (merged.Count > 0 && schedule.NetHours(merged[^1].End, b.Start) == 0m)
+            {
+                if (b.End > merged[^1].End)
+                    merged[^1] = merged[^1] with { End = b.End, EndIsHalfDay = b.EndIsHalfDay };
+            }
+            else merged.Add(b);
+        }
+        return new ClockDayRule(schedule, profile, merged);
     }
+
+    /// <summary>
+    /// 假單 → 當日時段。半天制假別存的是代表時刻（上午 09:00–13:00、下午 13:00–17:00），
+    /// 故以 13:00 為界換成「上班起」「到下班」，自訂時段者則涵蓋到個人的 S / E。
+    /// </summary>
+    private static Block ToBlock(DateTime day, ActiveLeaveDto l, WorkdaySchedule sch, ClockProfile profile)
+    {
+        if (LeaveDayExpander.GetTimeUnit(l.LeaveType) == LeaveTimeUnit.HalfDay)
+        {
+            var boundary = sch.HalfDayPmStart.Hour;
+            bool am = l.StartDate.Date < day || l.StartDate.Hour < boundary;
+            bool pm = l.EndDate.Date   > day || l.EndDate.Hour   > boundary;
+            if (am || pm)
+                return new Block(
+                    am ? Min(sch.Start, profile.FixedStart ?? sch.Start) : sch.HalfDayPmStart,
+                    pm ? Max(sch.End,   profile.FixedEnd   ?? sch.End)   : sch.HalfDayAmEnd,
+                    !am, !pm);
+        }
+        return new Block(
+            l.StartDate.Date < day ? TimeOnly.MinValue : TimeOnly.FromDateTime(l.StartDate),
+            l.EndDate.Date   > day ? TimeOnly.MaxValue : TimeOnly.FromDateTime(l.EndDate),
+            false, false);
+    }
+
+    /// <summary>一上班就請假、晚點才來（不受「08:30 才開放打卡」限制）。</summary>
+    public bool ArrivesAfterLeave => _leading is not null;
+
+    /// <summary>假結束後該回來上班的時刻：小時假結束在午休中 → 午休結束；半天上午假固定 13:00。</summary>
+    private TimeOnly ResumeAt(Block leading) =>
+        !leading.EndIsHalfDay && leading.End >= _sch.LunchStart && leading.End < _sch.LunchEnd
+            ? _sch.LunchEnd
+            : leading.End;
+
+    /// <summary>
+    /// 遲到界線（超過即為遲到）：公司 09:30、自訂時段 S＋10 分；一上班就請假者為「該回來的時刻 ＋5 分」
+    /// （半天上午假 13:05），但不早於原本的界線。
+    /// </summary>
+    public TimeOnly LateThreshold =>
+        _leading is { } b
+            ? Max(_profile.OnTimeUntil, ResumeAt(b).AddMinutes(ClockRules.LeaveHandoverToleranceMinutes))
+            : _profile.OnTimeUntil;
+
+    public bool IsLate(DateTime clockIn) => TimeOnly.FromDateTime(clockIn) > LateThreshold;
+
+    /// <summary>應下班時間。公司預設＝上班打卡 ＋9 小時（含午休），請假的影響見類別說明。</summary>
+    public DateTime ExpectedClockOut(DateTime clockIn)
+    {
+        var baseOut = BaseClockOut(clockIn);
+        return Trailing(clockIn, baseOut) is { } t
+            ? Later(clockIn, Earlier(baseOut, At(clockIn, t.Start)))
+            : baseOut;
+    }
+
+    /// <summary>早於此刻離開才算早退。一般等於應下班時間；請到下班者往前留 5 分鐘交接。</summary>
+    public DateTime EarlyLeaveBefore(DateTime clockIn)
+    {
+        var baseOut = BaseClockOut(clockIn);
+        if (Trailing(clockIn, baseOut) is not { } t) return baseOut;
+
+        // 小時假從午休中 / 午休結束時起 → 午休本來就不上班，12:30 即可離開；半天下午假固定 13:00
+        var leaveAt = !t.StartIsHalfDay && t.Start > _sch.LunchStart && t.Start <= _sch.LunchEnd
+            ? _sch.LunchStart
+            : t.Start;
+        return Earlier(baseOut, At(clockIn, leaveAt).AddMinutes(-ClockRules.LeaveHandoverToleranceMinutes));
+    }
+
+    /// <summary>正常下班帶終點，晚於此即逾時。</summary>
+    public DateTime NormalClockOutUntil(DateTime clockIn) =>
+        ExpectedClockOut(clockIn).AddMinutes(_profile.GraceMinutes);
+
+    /// <summary>下班打卡三態，互斥且涵蓋全部：早於早退界線＝早退；晚於正常帶＝逾時；其餘正常。</summary>
+    public ClockOutKind ResolveClockOutKind(DateTime clockIn, DateTime clockOut) =>
+        clockOut < EarlyLeaveBefore(clockIn)      ? ClockOutKind.Early
+        : clockOut <= NormalClockOutUntil(clockIn) ? ClockOutKind.Normal
+                                                   : ClockOutKind.Overtime;
+
+    /// <summary>
+    /// 假從 13:00 起請到下班：12:55 已有「準備休假、記得打下班卡」推播，個人化下班提醒不再重複推。
+    /// </summary>
+    public bool ClockOutRemindedAtHandover(DateTime clockIn) =>
+        Trailing(clockIn, BaseClockOut(clockIn))?.Start == _sch.HalfDayPmStart;
+
+    /// <summary>尚未考慮「請到下班的假」的應下班時間。</summary>
+    private DateTime BaseClockOut(DateTime clockIn)
+    {
+        if (_profile.FixedEnd is { } fixedEnd) return At(clockIn, fixedEnd);
+
+        // 假開始前就先打了上班卡（早上有先來）→ 與一般人相同，＋9 小時
+        bool arrivedBeforeLeave = _leading is { EndIsHalfDay: false } h && TimeOnly.FromDateTime(clockIn) < h.Start;
+        if (_leading is not { } b || arrivedBeforeLeave)
+            return clockIn.AddHours((double)_sch.ClockDayHours);
+
+        // 交接容許帶內（前 5 分鐘）以實際打卡起算，更早則以該回來的時刻起算
+        var resume = ResumeAt(b);
+        var from   = clockIn >= At(clockIn, resume).AddMinutes(-ClockRules.LeaveHandoverToleranceMinutes)
+            ? clockIn
+            : At(clockIn, resume);
+
+        if (b.EndIsHalfDay) return from.AddHours((double)WorkdaySchedule.HalfDayHours);
+
+        // 假結束到 18:00 剩下的淨工時，從打卡起算；中間跨過午休再加回午休
+        var fromTime = TimeOnly.FromDateTime(from);
+        if (fromTime >= _sch.LunchStart && fromTime < _sch.LunchEnd && resume < _sch.LunchStart)
+            from = At(clockIn, _sch.LunchEnd);
+        var until = from.AddHours((double)_sch.NetHours(resume, _sch.End));
+        return from < At(clockIn, _sch.LunchStart) && until > At(clockIn, _sch.LunchStart)
+            ? until.AddHours((double)_sch.LunchHours)
+            : until;
+    }
+
+    /// <summary>請到下班的那段假：晚於上班打卡開始，且蓋到 18:00（自訂時段 E）或本人的應下班時間。</summary>
+    private Block? Trailing(DateTime clockIn, DateTime baseOut)
+    {
+        var dayEnd = Earlier(At(clockIn, _profile.FixedEnd ?? _sch.End), baseOut);
+        foreach (var b in _blocks)
+            if (b != _leading && At(clockIn, b.Start) >= clockIn && At(clockIn, b.End) >= dayEnd)
+                return b;
+        return null;
+    }
+
+    private static DateTime At(DateTime day, TimeOnly t) => day.Date.Add(t.ToTimeSpan());
+    private static DateTime Earlier(DateTime a, DateTime b) => a < b ? a : b;
+    private static DateTime Later(DateTime a, DateTime b)   => a > b ? a : b;
+    private static TimeOnly Min(TimeOnly a, TimeOnly b) => a < b ? a : b;
+    private static TimeOnly Max(TimeOnly a, TimeOnly b) => a > b ? a : b;
 }
 
 /// <summary>

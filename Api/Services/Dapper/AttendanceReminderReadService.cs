@@ -96,18 +96,9 @@ public sealed class AttendanceReminderReadService(IDbConnection db)
     {
         // 與舊制收件人 SQL 的關鍵差別：**把 ClockInTime 的值撈出來**。
         // 新制的下班提醒時點是「實際上班打卡 ＋ 9 小時 − 2 分」，沒有這個值就算不出來。
-        //
-        // AfternoonOnly：當日有一段已核准假在半天分界（13:00）前結束 → 視為請了上午半天假，
-        // 應下班時間改為 ＋4 小時（午休已過，不再扣那 1 小時）。
+        // 當日請假另以第二支查詢撈出，應下班時間的規則一律由 ClockDayRule 判斷、不下放到 SQL。
         var sql = $@"
             SELECT u.Id AS UserId, u.LineUserId, u.Name AS UserName, a.ClockInTime,
-                   CAST(CASE WHEN EXISTS (
-                        SELECT 1 FROM LeaveRequests lr
-                        WHERE lr.EmployeeId = u.Id
-                          AND lr.ApprovalStatus = 'approved'
-                          AND CAST(lr.StartDate AS DATE) <= @Today
-                          AND lr.EndDate > @Today AND lr.EndDate <= @Boundary
-                   ) THEN 1 ELSE 0 END AS bit) AS AfternoonOnly,
                    u.CustomWorkStartTime, u.CustomWorkEndTime
             FROM   Users u
             JOIN   AttendanceRecords a
@@ -123,10 +114,24 @@ public sealed class AttendanceReminderReadService(IDbConnection db)
 
         var cmd = new CommandDefinition(
             sql,
-            new { Today = today.Date, Boundary = today.Date.AddHours(13), ClockPermission = PermissionCodes.AttendancesWrite },
+            new { Today = today.Date, ClockPermission = PermissionCodes.AttendancesWrite },
             cancellationToken: ct);
-        var rows = await db.QueryAsync<AttendanceReminderClockOutCandidateDto>(cmd);
-        return rows.ToList();
+        var rows = (await db.QueryAsync<AttendanceReminderClockOutCandidateDto>(cmd)).ToList();
+        if (rows.Count == 0) return rows;
+
+        var leaveSql = $"""
+            SELECT lr.EmployeeId, lr.Id, lr.LeaveType, lr.StartDate, lr.EndDate
+            FROM   LeaveRequests lr
+            WHERE  lr.ApprovalStatus = 'approved'
+              AND  lr.StartDate < @Tomorrow
+              AND  lr.EndDate   > @Today
+              AND  {LeaveRevocationService.NotRevokedClause("lr", "CAST(@Today AS DATE)")}
+            """;
+        var leaves = (await db.QueryAsync<(Guid EmployeeId, int Id, string LeaveType, DateTime StartDate, DateTime EndDate)>(
+                new CommandDefinition(leaveSql, new { Today = today.Date, Tomorrow = today.Date.AddDays(1) }, cancellationToken: ct)))
+            .ToLookup(l => l.EmployeeId, l => new ActiveLeaveDto(l.Id, l.LeaveType, l.StartDate, l.EndDate));
+
+        return [.. rows.Select(r => r with { Leaves = [.. leaves[r.UserId]] })];
     }
 
     public async Task<IReadOnlyList<AttendanceReminderCustomRecipientDto>> GetCustomClockInRecipientsAsync(
@@ -135,7 +140,7 @@ public sealed class AttendanceReminderReadService(IDbConnection db)
         // 條件同 GetRecipientsAsync（clockIn），差別在請假排除有兩條：
         //   (1) 請假覆蓋「各人的上班時刻」（今日日期 ＋ CustomWorkStartTime）—— 全天假、跨上班時刻的小時假
         //   (2) 當日有上午半天假（假最晚於新制上班時刻 09:00 開始、13:00 前結束，
-        //       判準同 AttendanceHandler 的 AfternoonOnly；中段小時假不算，照常收上班提醒）——
+        //       與打卡端 ClockDayRule 的「一上班就請的假」相近；中段小時假不算，照常收上班提醒）——
         //       補休的上午時段固定存 09:00–13:00，08:30 上班者在 08:30 時「還沒被假覆蓋」，
         //       只靠 (1) 會在人還在休假時推一則上班提醒。這些人改收 12:55 交接提醒，比照一般同仁新制。
         var sql = $"""
