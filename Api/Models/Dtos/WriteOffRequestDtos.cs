@@ -107,7 +107,8 @@ public sealed record AvailableAdvanceDto(
     decimal                 PendingWriteOffTotal,  // 草稿 / 簽核中 / 已退回的沖銷金額（表單提示用，不計入餘額）
     AdvanceRoundDto[]       Rounds,            // 含 Round 1；Round ≥2 來自 AdvanceRequestSupplements
     AdvanceRequestItemDto[] Items,             // 全批次明細，已依 RoundNo, SortOrder, Id 排序
-    WriteOffRoundDto[]      WriteOffHistory);  // 該預支單既有的沖銷（非 rejected，含 FinancePassed + Items；IsCurrent 恆 false）
+    WriteOffRoundDto[]      WriteOffHistory,   // 該預支單既有的沖銷（非 rejected，含 FinancePassed + Items；IsCurrent 恆 false）
+    bool                    PendingApproval);  // 財務已通過、尚待後續關卡核准（沖銷可送簽，但最終核准須等預支單核准）
 
 // ── Request DTOs ──────────────────────────────────────────────────────────────
 

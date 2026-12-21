@@ -50,17 +50,17 @@
           </div>
         </div>
       } @else {
-        <!-- 新增模式：下拉選擇已核准出差單 -->
+        <!-- 新增模式：下拉選擇可沖銷的出差單（已核准或財務已通過） -->
         <label class="form-label fw-500">選擇出差單 <span class="text-danger">*</span></label>
         @if (loadingTravels) {
           <div class="text-muted small py-2">載入中…</div>
         } @else {
           <div class="grid grid-cols-4 gap-4 items-start">
             <select class="form-select" [(ngModel)]="selectedTravelId" [ngModelOptions]="{standalone: true}">
-              <option [ngValue]="null">-- 請選擇已核准的出差單 --</option>
+              <option [ngValue]="null">-- 請選擇出差單 --</option>
               @for (tr of travelRequests(); track tr.id) {
                 <option [ngValue]="tr.id">
-                  #{{ tr.id }} {{ tr.destination }}{{ tr.isHolidayTravel ? ' [假日]' : '' }} ({{ tr.startDate.slice(0,10) }} ~ {{ tr.endDate.slice(0,10) }}) — {{ tr.grandTotal | number:'1.0-0' }} 元
+                  #{{ tr.id }} {{ tr.destination }}{{ tr.isHolidayTravel ? ' [假日]' : '' }} ({{ tr.startDate.slice(0,10) }} ~ {{ tr.endDate.slice(0,10) }}) — {{ tr.grandTotal | number:'1.0-0' }} 元{{ tr.pendingApproval ? '（簽核中）' : '' }}
                 </option>
               }
             </select>
@@ -82,8 +82,13 @@
               </div>
             }
           </div>
+          @if (selectedTravel?.pendingApproval) {
+            <div class="text-muted small mt-2">
+              此出差單財務已核准、尚在後續簽核中，可先送出沖銷；沖銷單的最後一關須等出差單核准後才能核准。
+            </div>
+          }
           @if (travelRequests().length === 0) {
-            <div class="text-muted small mt-2">目前無可沖銷的出差單（需已核准）。</div>
+            <div class="text-muted small mt-2">目前無可沖銷的出差單（需已核准，或簽核中且財務已核准）。</div>
           }
         }
       }

@@ -471,6 +471,10 @@ public sealed class AdvanceRequestHandler(
 
         EnsureNoSupplementInFlight(ar);
 
+        // 財務通過後即可先建沖銷，預支單再被退回時底下可能已有沖銷單；FK 為 Cascade，不擋會連沖銷單一起刪掉
+        if (await db.WriteOffRecords.AsNoTracking().AnyAsync(w => w.AdvanceRequestId == ar.Id))
+            throw AppException.BadRequest("此預支申請已有沖銷單，不可刪除；請先刪除沖銷單，或洽有權限者將此預支申請作廢。");
+
         // 收集需清理的 blob
         var blobNames = ar.Items
             .Select(i => blob.ExtractBlobName(i.FileUrl, ContainerName))
