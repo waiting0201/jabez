@@ -49,7 +49,7 @@ public sealed class WriteOffRequestHandler(
         string?   BuyerTaxId = null,
         string?   NoBuyerTaxIdReason = null);
 
-    // ── 可沖銷的預支申請清單（已核准且已撥款）───────────────────────────────
+    // ── 可沖銷的預支申請清單（已核准，或簽核中但財務已通過；見 WriteOffParentGate）───────────────────────────────
 
     public async Task<IActionResult> GetAvailableAdvancesAsync(HttpRequest req)
     {
@@ -61,8 +61,8 @@ public sealed class WriteOffRequestHandler(
         var heads = await db.AdvanceRequests
             .AsNoTracking()
             .Include(a => a.Project)
-            .Where(a => a.ApprovalStatus == "approved"
-                     && !a.IsClosed
+            .WhereWriteOffable(db)
+            .Where(a => !a.IsClosed
                      && (isSuperAdmin || a.SubmittedById == userId)
                      // 專案已過關帳時間→ 不列入可沖銷清單（Common/ProjectAccountingClose）
                      && (a.Project == null || a.Project.AccountingCloseDate == null || a.Project.AccountingCloseDate >= nowMinute))
@@ -78,6 +78,7 @@ public sealed class WriteOffRequestHandler(
                 a.CashTotal,
                 a.CheckTotal,
                 a.GrandTotal,
+                PendingApproval = a.ApprovalStatus != "approved",
                 // 已沖銷金額只認「已核准」，與詳情頁 / 差額撥款（WriteOffRefundCalculator）同一基準，
                 // 避免同一張預支單在表單頁與詳情頁顯示不同餘額
                 WrittenOffTotal = db.WriteOffRecords
@@ -120,13 +121,14 @@ public sealed class WriteOffRequestHandler(
         {
             var items = itemLookup[h.Id].ToArray();
             return new AvailableAdvanceDto(
-                // 只撈 approved 的預支單，必定已於送簽時取號
+                // 只撈已核准 / 簽核中的預支單，必定已於送簽時取號
                 h.Id, h.RequestNo!, h.ProjectCode, h.ActivityName, h.AdvanceDate,
                 h.CashTotal, h.CheckTotal, h.GrandTotal, h.WrittenOffTotal, h.PendingWriteOffTotal,
                 // 批次組裝規則與 GET /advance-requests/{id} 共用同一份實作
                 AdvanceRequestReadService.BuildRounds(h.AdvanceDate, h.AdvanceNeededDate, supLookup[h.Id], items),
                 items,
-                historyByAdvance.GetValueOrDefault(h.Id, []));
+                historyByAdvance.GetValueOrDefault(h.Id, []),
+                h.PendingApproval);
         }).ToList();
 
         return new OkObjectResult(ApiResponse.Ok(list));
@@ -225,7 +227,7 @@ public sealed class WriteOffRequestHandler(
         if (!int.TryParse(advanceRequestIdStr, out var advanceRequestId))
             return new BadRequestObjectResult(ApiResponse.Fail("advanceRequestId 欄位為必填且須為整數。"));
 
-        // 驗證預支申請存在、已核准、已撥款
+        // 驗證預支申請存在、可沖銷（已核准或財務已通過）、未結案
         // 可沖銷者＝預支單申請人本人，或 Superadmin（與 GetAvailableAdvancesAsync 的下拉清單範圍一致，
         // 否則 Superadmin 選得到別人的預支單卻在送出時吃 404）
         var isSuperAdmin = await db.Users.AsNoTracking()
@@ -236,7 +238,7 @@ public sealed class WriteOffRequestHandler(
                                    && (isSuperAdmin || x.SubmittedById == submittedById))
             ?? throw AppException.NotFound("AdvanceRequest");
 
-        EnsureAdvanceWriteOffable(ar);
+        await EnsureAdvanceWriteOffableAsync(ar);
         await ProjectAccountingClose.EnsureOpenAsync(db, ar.ProjectId);   // 專案取自母預支單
 
         // 解析沖銷明細（可為 0 列：純匯回預支餘額時不填明細，於下方繳回驗證後檢查「至少擇一」）
@@ -620,8 +622,11 @@ public sealed class WriteOffRequestHandler(
         // 送簽日期只在首次送簽寫入：退回（returned）重送不改，與單號規則一致。
         wo.SubmittedAt ??= Clock.Now;
 
-        // 送簽當下重新確認來源預支單仍可沖銷（避免對追加簽核中、總額變動中的預支單沖銷）
+        // 送簽當下重新確認來源預支單仍可沖銷（可能在存草稿之後被退回 / 拒絕，或又送了追加）
         await EnsureAdvanceWriteOffableAsync(wo.AdvanceRequestId);
+        // 母單未核准時沖銷單只能進簽核流程，不可走下方任何一條自動核准
+        var parentApproved = await db.AdvanceRequests.AsNoTracking()
+            .AnyAsync(a => a.Id == wo.AdvanceRequestId && a.ApprovalStatus == "approved");
 
         // 費用明細與同仁繳回至少擇一（防既有草稿繞過表單檢查）
         EnsureItemsOrReturned(await db.WriteOffItems.AnyAsync(i => i.WriteOffRecordId == wo.Id), wo);
@@ -659,6 +664,7 @@ public sealed class WriteOffRequestHandler(
         // Superadmin 無部門歸屬，直接自動核准
         if (submitter?.IsSuperAdmin == true)
         {
+            WriteOffParentGate.EnsureCanFinalize(parentApproved, "預支單");
             wo.ApprovalStatus   = "approved";
             wo.CurrentStepOrder = 1;
             wo.ReviewedAt       = Clock.Now;
@@ -683,6 +689,7 @@ public sealed class WriteOffRequestHandler(
 
         if (autoApproved)
         {
+            WriteOffParentGate.EnsureCanFinalize(parentApproved, "預支單");
             wo.ApprovalStatus   = "approved";
             wo.CurrentStepOrder = startStep;
             wo.ReviewedAt       = Clock.Now;
@@ -857,10 +864,6 @@ public sealed class WriteOffRequestHandler(
     // ── Private Helpers ──────────────────────────────────────────────────────
 
     /// <summary>
-    /// 來源預支單是否可沖銷：須已核准且未結案。
-    /// 追加簽核中的預支單狀態為 pending / returned，總額仍在變動，禁止沖銷。
-    /// </summary>
-    /// <summary>
     /// 費用明細與「同仁繳回預支餘額」至少擇一（2026-10）：純匯回餘額時可不填明細（GrandTotal = 0），
     /// 不必為了送出而硬塞一筆假發票，否則實際費用核銷金額會錯。須在 ApplyReturnedCashAsync 之後呼叫。
     /// </summary>
@@ -870,13 +873,10 @@ public sealed class WriteOffRequestHandler(
             throw AppException.BadRequest("請至少填寫一筆費用明細，或填寫同仁匯回預支餘額。");
     }
 
-    private static void EnsureAdvanceWriteOffable(AdvanceRequest ar)
+    /// <summary>來源預支單是否可沖銷：已核准或財務已通過（<see cref="WriteOffParentGate"/>），且未結案。</summary>
+    private async Task EnsureAdvanceWriteOffableAsync(AdvanceRequest ar)
     {
-        if (ar.CurrentRoundNo > 1 && (ar.ApprovalStatus == "pending" || ar.ApprovalStatus == "returned"))
-            throw AppException.BadRequest("此預支申請有進行中的追加批次，追加核准後才可沖銷。");
-
-        if (ar.ApprovalStatus != "approved")
-            throw AppException.BadRequest("Only approved advance requests can have write-offs.");
+        await WriteOffParentGate.EnsureAdvanceWriteOffableAsync(db, ar);
 
         if (ar.IsClosed)
             throw AppException.BadRequest("此預支申請已結案，無法再沖銷。");
@@ -886,7 +886,7 @@ public sealed class WriteOffRequestHandler(
     {
         var ar = await db.AdvanceRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == advanceRequestId)
                  ?? throw AppException.NotFound("AdvanceRequest");
-        EnsureAdvanceWriteOffable(ar);
+        await EnsureAdvanceWriteOffableAsync(ar);
         // 母預支單的專案已過關帳時間 → 不可再修改 / 送出沖銷（Common/ProjectAccountingClose）
         await ProjectAccountingClose.EnsureOpenAsync(db, ar.ProjectId);
     }

@@ -161,6 +161,8 @@ export interface AdvanceSummary {
   items: AdvanceRequestItem[];
   /** 非已拒絕的前次沖銷（含明細、financePassed），供選定預支單後顯示前次沖銷紀錄 */
   writeOffHistory?: WriteOffRound[];
+  /** 財務已通過、尚待後續關卡核准：沖銷可先送簽，最終核准須等預支單核准 */
+  pendingApproval?: boolean;
 }
 
 /** 常用分類選項（與 advance-request.model.ts 的同名常數必須保持一致：沖銷表單會從母預支單複製 category） */

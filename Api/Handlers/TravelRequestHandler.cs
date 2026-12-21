@@ -567,6 +567,9 @@ public sealed class TravelRequestHandler(
         // 2026-10 安全修正：財務已填撥款日（PaidAt）的單據即使被退回，也不可再修改 / 刪除（已撥款是事實，不可被抹除；Superadmin 亦同）
         if (await db.TravelRequestInstallments.AsNoTracking().AnyAsync(i => i.TravelRequestId == item.Id && i.PaidAt != null))
             throw AppException.BadRequest("此申請單已有撥款紀錄，不可修改或刪除，請洽財務。");
+        // 財務通過後即可先建沖銷，出差單再被退回時底下可能已有沖銷單；FK 為 Cascade，不擋會連沖銷單一起刪掉
+        if (await db.TravelWriteOffRecords.AsNoTracking().AnyAsync(w => w.TravelRequestId == item.Id))
+            throw AppException.BadRequest("此出差申請已有沖銷單，不可刪除；請先刪除沖銷單，或洽有權限者將此出差申請作廢。");
 
         // 一併清除此申請單的審核流程足跡（多型關聯無 FK，須手動刪除，否則殘留列會擋住使用者刪除）
         var appType = item.IsHolidayTravel ? "holiday_travel" : "travel";

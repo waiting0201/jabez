@@ -113,7 +113,7 @@
       </div>
     </div>
 
-    <!-- 追加簽核中提示（總額變動中，暫停沖銷）-->
+    <!-- 追加簽核中提示（財務核准該批次前暫停沖銷）-->
     @if (isSupplementInFlight(r)) {
       <div class="card border-0 shadow-sm mb-6 bg-warning-subtle">
         <div class="card-body flex items-start gap-2">
@@ -123,7 +123,7 @@
           <div class="small">
             <div class="fw-600 text-warning-emphasis">{{ roundLabel(r.currentRoundNo) }}預支簽核中</div>
             <div class="text-muted">
-              預支總額尚在變動，此期間無法新增或送出沖銷申請；待追加核准或取消後即可恢復。
+              追加批次經財務核准前，無法新增或送出沖銷申請；財務核准後即可先送出沖銷，但沖銷單的最後一關須等追加批次核准。
             </div>
             @if (r.approvalStatus === 'returned') {
               <div class="mt-2 flex gap-2">

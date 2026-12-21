@@ -53,17 +53,17 @@
           <div class="text-muted small mt-2">另有其他沖銷單已繳回 {{ editModeAdvanceReturnedTotal | number:'1.0-0' }} 元（不計入「已沖銷」）。</div>
         }
       } @else {
-        <!-- 新增模式：下拉選擇已撥款預支單 -->
+        <!-- 新增模式：下拉選擇可沖銷的預支單（已核准或財務已通過） -->
         <label class="form-label fw-500">選擇預支單 <span class="text-danger">*</span></label>
         @if (loadingAdvances) {
           <div class="text-muted small py-2">載入中…</div>
         } @else {
           <div class="grid grid-cols-4 gap-4 items-start">
             <select class="form-select" [(ngModel)]="selectedAdvanceId" [ngModelOptions]="{standalone: true}">
-              <option [ngValue]="null">-- 請選擇已撥款的預支單 --</option>
+              <option [ngValue]="null">-- 請選擇預支單 --</option>
               @for (ar of advanceRequests(); track ar.id) {
                 <option [ngValue]="ar.id">
-                  [{{ ar.requestNo }}] {{ ar.projectCode }} - {{ ar.activityName }}
+                  [{{ ar.requestNo }}] {{ ar.projectCode }} - {{ ar.activityName }}{{ ar.pendingApproval ? '（簽核中）' : '' }}
                 </option>
               }
             </select>
@@ -86,6 +86,11 @@
             }
           </div>
           @if (selectedAdvance; as adv) {
+            @if (adv.pendingApproval) {
+              <div class="text-muted small mt-2">
+                此預支單財務已核准、尚在後續簽核中，可先送出沖銷；沖銷單的最後一關須等預支單核准後才能核准。
+              </div>
+            }
             @if (adv.pendingWriteOffTotal > 0) {
               <div class="text-muted small mt-2">
                 此預支單另有
@@ -95,7 +100,7 @@
             }
           }
           @if (advanceRequests().length === 0) {
-            <div class="text-muted small mt-2">目前無可沖銷的預支單（需已核准且已撥款）。</div>
+            <div class="text-muted small mt-2">目前無可沖銷的預支單（需已核准，或簽核中且財務已核准）。</div>
           }
         }
       }

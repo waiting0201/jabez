@@ -103,6 +103,8 @@ export interface TravelSummary {
   projectCode?: string;
   purpose: string;
   isHolidayTravel?: boolean;
+  /** 財務已通過、尚待後續關卡核准：沖銷可先送簽，最終核准須等出差預支單核准 */
+  pendingApproval?: boolean;
 }
 
 export const ITEM_CATEGORIES = ['交通費', '住宿費', '餐費', '人事費', '雜支'] as const;

@@ -708,6 +708,8 @@ Api/
 │   │                                  #   TravelRequestHandler 的 3 處假日津貼取數吃這個預設值，彈性休假日對津貼而言仍是假日。
 │   │                                  #   改名的兩個落點見 [docs/business/leave-rules.md §彈性休假日](docs/business/leave-rules.md)
 │   ├── CompensatoryBalance.cs         # 補休餘額公式單一真相（2026-10 自 LeaveRequestHandler 抽出，純函式）：期初 + 補休型加班 − 送簽中/已核准補休假，期初 2027-06-30 到期；請假 / 個人資訊 / 補休總表共用
+│   ├── WriteOffParentGate.cs          # **沖銷單可做到哪一步的單一真相（2026-12-21）**：預支（含追加批次）/ 出差預支「已核准，或簽核中且財務關卡已通過」即可建立 / 送簽沖銷，
+│   │                                    **最終核准（連帶結案）須母單已核准**；母單退回 / 拒絕則沖銷不可再核准。財務關卡須綁定財務管理部，見 [docs/business/approval-flow.md](docs/business/approval-flow.md)
 │   ├── RequestNoGenerator.cs          # 申請單號取號單一真相（{prefix}yyyyMMdd-NNN 當日流水號）：
 │   │                                    **2026-09 起於 SubmitAsync 取號、不再於 CreateAsync**，草稿 RequestNo 為 null（欄位 nullable + filtered unique index）；
 │   │                                    **10 種申請類型全部有單號**（2026-09 補上請假 `LV-` / 加班 `OT-` / 銷假 `LVR-`，既有非草稿單以 migration 依送簽日回填）；

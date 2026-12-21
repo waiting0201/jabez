@@ -95,7 +95,12 @@ public sealed class PaymentReminderReadService(IDbConnection db) : IPaymentRemin
             ORDER BY ExpectedDate, ApplicationType, ApplicationId, InstallmentNo
             """;
 
-        var rows = await db.QueryAsync<dynamic>(sql, new { FromDate = fromDate, ToDate = toDate });
+        // Dapper 不支援 DateOnly 參數（丟 NotSupportedException），一律先轉 DateTime
+        var rows = await db.QueryAsync<dynamic>(sql, new
+        {
+            FromDate = fromDate.ToDateTime(TimeOnly.MinValue),
+            ToDate   = toDate.ToDateTime(TimeOnly.MinValue),
+        });
         return rows.Select(r => new UpcomingInstallmentDto(
             (string)r.ApplicationType,
             (int)r.ApplicationId,

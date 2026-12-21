@@ -495,7 +495,8 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
         var failed    = new List<BatchApproveFailure>();
         var pending   = new List<BatchApprovePending>();
 
-        foreach (var item in body.Items)
+        // 沖銷類排到最後：同批勾選預支單與其沖銷單時，須先核准母單，沖銷單才能最終核准（OrderBy 為穩定排序）
+        foreach (var item in body.Items.OrderBy(i => i.ApplicationType is "write_off" or "travel_write_off"))
         {
             if (!ValidAppTypes.Contains(item.ApplicationType))
             {
@@ -518,10 +519,13 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
             }
             catch (AppException ex)
             {
+                // 丟棄失敗那筆尚未存檔的異動（簽核紀錄 / 狀態），否則會被下一筆的 SaveChanges 一起寫進 DB
+                db.ChangeTracker.Clear();
                 failed.Add(new BatchApproveFailure(item.ApplicationType, item.Id, ex.Message));
             }
             catch (Exception)
             {
+                db.ChangeTracker.Clear();
                 failed.Add(new BatchApproveFailure(item.ApplicationType, item.Id, "批次核准失敗"));
             }
         }
@@ -872,13 +876,20 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
                         }
                     }
                 }
+                // 母預支單可能仍在簽核（財務通過即可先沖銷）：中間關卡照常，最終核准須等預支單核准
+                var advanceApproved = action != "approved"
+                    || await WriteOffParentGate.EnsureAdvanceReviewableAsync(db, wo.AdvanceRequestId);
                 // 記住審核前的步驟（ProcessReviewAsync 可能會 increment）
                 var reviewedStepOrder = wo.CurrentStepOrder;
                 var woRefundDue       = await WriteOffRefundCalculator.CalculateAsync(db, wo);
 
                 await ProcessReviewAsync("write_off", wo.Id, wo.CurrentStepOrder,
                     wo.ApprovalItemId, action, reviewNote, reviewerId, wo.SubmittedById,
-                    setStatus:     s  => wo.ApprovalStatus   = s,
+                    setStatus:     s  =>
+                    {
+                        if (s == "approved") WriteOffParentGate.EnsureCanFinalize(advanceApproved, "預支單");
+                        wo.ApprovalStatus = s;
+                    },
                     incrementStep: () => wo.CurrentStepOrder++,
                     setReviewed:   () => { wo.ReviewedAt = Clock.Now; wo.ReviewedById = reviewerId; wo.ReviewNote = reviewNote?.Trim(); });
 
@@ -947,12 +958,20 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
                     }
                 }
 
+                // 母出差單可能仍在簽核：規則同 write_off
+                var travelApproved = action != "approved"
+                    || await WriteOffParentGate.EnsureTravelReviewableAsync(db, two.TravelRequestId);
+
                 // 記住審核前的步驟（ProcessReviewAsync 可能會 increment）
                 var twoReviewedStepOrder = two.CurrentStepOrder;
 
                 await ProcessReviewAsync("travel_write_off", two.Id, two.CurrentStepOrder,
                     two.ApprovalItemId, action, reviewNote, reviewerId, two.SubmittedById,
-                    setStatus:     s  => two.ApprovalStatus    = s,
+                    setStatus:     s  =>
+                    {
+                        if (s == "approved") WriteOffParentGate.EnsureCanFinalize(travelApproved, "出差預支單");
+                        two.ApprovalStatus = s;
+                    },
                     incrementStep: () => two.CurrentStepOrder++,
                     setReviewed:   () => { two.ReviewedAt = Clock.Now; two.ReviewedById = reviewerId; two.ReviewNote = reviewNote?.Trim(); });
 
@@ -1879,7 +1898,7 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
     /// <summary>
     /// 最終核准後是否要發「[可撥款]」通知給財務管理部 / 會計室。
     /// 撥款四類（請款 / 預支 / 出差預支 / 出差請款）一律發；
-    /// **預支沖銷只有在超支（RefundDue &gt; 0，即財務核准當下建了差額 installments）時才發** ——
+    /// **預支沖銷只有在超支（已建差額 installments，或核准當下 RefundDue &gt; 0）時才發** ——
     /// 未超支的沖銷單沒有任何款要撥，發信只會變雜訊。
     /// </summary>
     private async Task<bool> ShouldNotifyFinanceAsync(string applicationType, int applicationId)
@@ -1887,7 +1906,11 @@ public sealed class ApprovalTaskHandler(AppDbContext db, IPaymentRequestReadServ
         if (!IsFinanceApplicationType(applicationType)) return false;
         if (applicationType != "write_off") return true;
 
-        return await db.WriteOffInstallments.AsNoTracking()
-            .AnyAsync(i => i.WriteOffRecordId == applicationId);
+        if (await db.WriteOffInstallments.AsNoTracking().AnyAsync(i => i.WriteOffRecordId == applicationId))
+            return true;
+
+        // 財務審沖銷時母單可能還在簽核；之後追加被拒絕等使預支總額變小，才產生超支 → 仍須通知財務補排差額撥款
+        var wo = await db.WriteOffRecords.FindAsync(applicationId);
+        return wo is not null && await WriteOffRefundCalculator.CalculateAsync(db, wo) > 0;
     }
 }

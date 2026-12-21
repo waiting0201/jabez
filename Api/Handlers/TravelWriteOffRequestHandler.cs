@@ -46,7 +46,7 @@ public sealed class TravelWriteOffRequestHandler(
         string?   BuyerTaxId = null,
         string?   NoBuyerTaxIdReason = null);
 
-    // ── 可沖銷的出差申請清單（已核准、未結案）────────────────────────────
+    // ── 可沖銷的出差申請清單（已核准或財務已通過、未結案）────────────────────────────
 
     public async Task<IActionResult> GetAvailableTravelsAsync(HttpRequest req)
     {
@@ -58,8 +58,8 @@ public sealed class TravelWriteOffRequestHandler(
         var list = await db.TravelRequests
             .AsNoTracking()
             .Include(t => t.Project)
-            .Where(t => t.ApprovalStatus == "approved"
-                     && !t.IsClosed
+            .WhereWriteOffable(db)
+            .Where(t => !t.IsClosed
                      && (isSuperAdmin || t.EmployeeId == userId)
                      // 專案已過關帳時間→ 不列入可沖銷清單（Common/ProjectAccountingClose）
                      && (t.Project == null || t.Project.AccountingCloseDate == null || t.Project.AccountingCloseDate >= nowMinute))
@@ -74,6 +74,7 @@ public sealed class TravelWriteOffRequestHandler(
                 ProjectCode = t.Project != null ? t.Project.Code : "",
                 t.GrandTotal,
                 t.IsHolidayTravel,
+                PendingApproval = t.ApprovalStatus != "approved",
                 WrittenOffTotal = db.TravelWriteOffRecords
                     .Where(w => w.TravelRequestId == t.Id && w.ApprovalStatus != "rejected" && w.ApprovalStatus != ApprovalVoidRules.Status)
                     .Sum(w => (decimal?)w.GrandTotal) ?? 0m,
@@ -137,7 +138,7 @@ public sealed class TravelWriteOffRequestHandler(
         if (!int.TryParse(travelRequestIdStr, out var travelRequestId))
             return new BadRequestObjectResult(ApiResponse.Fail("travelRequestId 欄位為必填且須為整數。"));
 
-        // 驗證出差申請存在、已核准、未結案
+        // 驗證出差申請存在、可沖銷（已核准或財務已通過）、未結案
         var submitter = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == submittedById);
         var tr = await db.TravelRequests
             .AsNoTracking()
@@ -145,8 +146,7 @@ public sealed class TravelWriteOffRequestHandler(
                 && (submitter != null && submitter.IsSuperAdmin || x.EmployeeId == submittedById))
             ?? throw AppException.NotFound("TravelRequest");
 
-        if (tr.ApprovalStatus != "approved")
-            throw AppException.BadRequest("Only approved travel requests can have write-offs.");
+        await WriteOffParentGate.EnsureTravelWriteOffableAsync(db, tr.Id);
         await ProjectAccountingClose.EnsureOpenAsync(db, tr.ProjectId);   // 專案取自母出差單
 
         if (tr.IsClosed)
@@ -247,6 +247,7 @@ public sealed class TravelWriteOffRequestHandler(
 
         if (wo.ApprovalStatus != "draft" && wo.ApprovalStatus != "returned")
             throw AppException.BadRequest("Only draft or returned travel write-off requests can be edited.");
+        await WriteOffParentGate.EnsureTravelWriteOffableAsync(db, wo.TravelRequestId);
         await ProjectAccountingClose.EnsureTravelOpenAsync(db, wo.TravelRequestId);
 
         var form      = await req.ReadFormAsync();
@@ -434,7 +435,12 @@ public sealed class TravelWriteOffRequestHandler(
 
         if (wo.ApprovalStatus != "draft" && wo.ApprovalStatus != "returned")
             throw AppException.BadRequest("Only draft or returned travel write-off requests can be submitted.");
+        // 母單可能在存草稿之後被退回 / 拒絕
+        await WriteOffParentGate.EnsureTravelWriteOffableAsync(db, wo.TravelRequestId);
         await ProjectAccountingClose.EnsureTravelOpenAsync(db, wo.TravelRequestId);
+        // 母單未核准時沖銷單只能進簽核流程，不可走下方任何一條自動核准
+        var parentApproved = await db.TravelRequests.AsNoTracking()
+            .AnyAsync(t => t.Id == wo.TravelRequestId && t.ApprovalStatus == "approved");
 
         // 送簽時才取號：單號日期＝送簽日，草稿不佔號。
         // 退回（returned）重送時已有單號，不可重新配號，否則已流通的單號會被改掉。
@@ -478,6 +484,7 @@ public sealed class TravelWriteOffRequestHandler(
         // Superadmin 無部門歸屬，直接自動核准
         if (submitter?.IsSuperAdmin == true)
         {
+            WriteOffParentGate.EnsureCanFinalize(parentApproved, "出差預支單");
             wo.ApprovalStatus    = "approved";
             wo.CurrentStepOrder  = 1;
             wo.ReviewedAt        = Clock.Now;
@@ -502,6 +509,7 @@ public sealed class TravelWriteOffRequestHandler(
 
         if (autoApproved)
         {
+            WriteOffParentGate.EnsureCanFinalize(parentApproved, "出差預支單");
             wo.ApprovalStatus    = "approved";
             wo.CurrentStepOrder  = startStep;
             wo.ReviewedAt        = Clock.Now;
