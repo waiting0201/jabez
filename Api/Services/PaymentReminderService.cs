@@ -41,13 +41,15 @@ public sealed class PaymentReminderService(
             batchId, upcoming.Count, todayTaipei, toDate, daysBefore);
 
         // 撈財務部全員（active + Department.Code 屬於 FinancialAndAbove）
+        // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains
+        string[] financeDeptCodes = [.. DepartmentCodes.FinancialAndAbove];
         var financeUsers = await db.Users.AsNoTracking()
             .Include(u => u.Department)
             .Where(u => u.Status == "active"
                      && !u.IsSuperAdmin
                      && u.Department != null
                      && u.Department.Code != null
-                     && DepartmentCodes.FinancialAndAbove.Contains(u.Department.Code))
+                     && financeDeptCodes.Contains(u.Department.Code))
             .ToListAsync();
 
         // 寫 batchStart log（無論有無對象都記）

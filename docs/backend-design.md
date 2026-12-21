@@ -717,6 +717,12 @@ RefundDue = max(0, 前次已沖銷 + 本次沖銷 − 預支總額)
 
 範例：[DesignatedReviewerHelper](../Api/Common/DesignatedReviewerHelper.cs)（申請人指定審核者）— 9 種申請類型的 `SubmitAsync` / `Create` / `Update` 共用 `BuildEntities`（由請求建實體）/ `ReadForFlowAsync`（讀回傳給 `ResolveStartingStepAsync`）/ `ValidateAndNormalizeAsync`（送單時把未綁定的 `ApprovalStepOrder=0` 正規化成唯一 designated step 的 StepOrder，並驗證每個指定步驟皆有 designee）。`ValidateAndNormalizeAsync` 只改 tracked entity，呼叫端隨後 `SaveChanges`。一條流程多個 `UseApplicantDesignated` 步驟時，每筆 designee 以 `ApprovalStepOrder` 綁定步驟，引擎所有 designee 查詢一律加 `ApprovalStepOrder == CurrentStepOrder`（[ApprovalTaskHandler](../Api/Handlers/ApprovalTaskHandler.cs) / [ApprovalFlowService](../Api/Services/ApprovalFlowService.cs) / [PaymentRequestReadService](../Api/Services/Dapper/PaymentRequestReadService.cs) StepMatch 三者條件須同步）。
 
+⚠️ **`IReadOnlySet<T>.Contains` 不可直接寫進 EF 查詢**（2026-12-21）：EF Core 10 無法轉譯而丟例外；`DepartmentCodes.*` 皆為此型別，須先 `string[] codes = [.. DepartmentCodes.Xxx];` 再 `codes.Contains(...)`。通知服務會 catch 例外只留 warning，曾因此使「可撥款」「需匯款」通知靜默不送。
+
+⚠️ **`DateOnly` 不可直接當 Dapper 參數**（2026-12-21）：Dapper 2.1 丟 `NotSupportedException`，須先 `date.ToDateTime(TimeOnly.MinValue)`；`PaymentReminderReadService` 曾漏轉，使每日撥款提醒一直失敗、從未寄出。
+
+⚠️ **同一個 DbContext 逐筆處理多張單時（如 `BatchApproveAsync`），單筆失敗必須 `db.ChangeTracker.Clear()`**（2026-12-21）：失敗那筆已加入的簽核紀錄 / 狀態異動仍在追蹤中，會被下一筆的 `SaveChanges` 一起寫進 DB，變成「回報失敗、實際已推進」。
+
 範例：[AdvanceSupplementService.RollbackAsync](../Api/Services/AdvanceSupplementService.cs)（追加預支回滾）— 「駁回」（`ApprovalTaskHandler` advance 分支）與「主動放棄」（`DELETE /advance-requests/{id}/supplements/{n}`）兩個入口共用。回傳需在 `SaveChanges` **之後**刪除的 blob 名稱清單（blob 刪除不可進 DB 交易，失敗也不該讓交易 rollback）。⚠️ 由駁回進來時，本次駁回的 `ApprovalRecord` 還在 ChangeTracker 尚未寫入 DB，`Where(...).ToListAsync()` 抓不到，必須另外掃 `ChangeTracker.Entries<T>()` 把 `Added` 狀態的同批次紀錄 `Detach`，否則 SaveChanges 會留下指向已刪除批次的孤兒紀錄。
 
 範例：[LeaveDayExpander](../Api/Common/LeaveDayExpander.cs)（請假單逐日展開）— 純讀取型 static helper，收 `ICalendarDayReadService`。把一張 `LeaveRequest` 攤成 `List<LeaveDay>{Date, Hours}`，展開規則與 `LeaveRequestHandler.SubmitAsync` 的權威重算一致，保證 `Σ Hours == LeaveRequest.Hours`。消費點：銷假逐日勾選（`GET /leave-requests/{id}/revocable-dates`）、銷假核准後重算父單 `Hours`、以及出缺勤報表的請假合併（`AttendanceLeaveMerger`）。假別分類常數 `WorkingDayLeaveTypes` / `TimeUnitMap` / `GetTimeUnit` / `TimeUnitToString` 一併收斂於此，`LeaveRequestHandler` 轉引同一份（避免兩地各留一份而漂移）。另提供 `ExpandAsync(calendarReader, leaveType, startDate, endDate)` overload 供 Dapper 投影使用（展開只讀這三個欄位，不必為此撈出完整 entity）。

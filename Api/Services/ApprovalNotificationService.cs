@@ -330,9 +330,12 @@ public sealed class ApprovalNotificationService(
             // 以 DepartmentCodes.PaymentApprovedNotify 比對（含舊短碼 FIN / AC + 改制後英文全名）；
             // 原本硬編碼 == "FIN"，組織改制後查無部門，通知會靜默不送只留一行 warning。
             // 2026-09 擴充會計室：會計需知悉「總監已簽核、單子走完流程」才能接著入帳。
+            // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains，會丟例外並被下方 catch 吞掉（通知靜默不送）
+            string[] deptCodes = [.. DepartmentCodes.PaymentApprovedNotify];
             var recipients = await db.Users.AsNoTracking()
-                .Where(u => u.Department != null && u.Department.Code != null
-                         && DepartmentCodes.PaymentApprovedNotify.Contains(u.Department.Code)
+                .Where(u => u.Status == "active"
+                         && u.Department != null && u.Department.Code != null
+                         && deptCodes.Contains(u.Department.Code)
                          && !u.IsSuperAdmin && !string.IsNullOrEmpty(u.Email))
                 .Select(u => new { u.Name, u.Email })
                 .ToListAsync();
@@ -392,9 +395,12 @@ public sealed class ApprovalNotificationService(
             var applicantName = applicant?.Name ?? "未知";
 
             // 收件人同 NotifyFinancePaymentAsync：以 DepartmentCodes.FinanceStep 比對，不可硬編碼 "FIN"
+            // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains，會丟例外並被下方 catch 吞掉（通知靜默不送）
+            string[] deptCodes = [.. DepartmentCodes.FinanceStep];
             var recipients = await db.Users.AsNoTracking()
-                .Where(u => u.Department != null && u.Department.Code != null
-                         && DepartmentCodes.FinanceStep.Contains(u.Department.Code)
+                .Where(u => u.Status == "active"
+                         && u.Department != null && u.Department.Code != null
+                         && deptCodes.Contains(u.Department.Code)
                          && !u.IsSuperAdmin && !string.IsNullOrEmpty(u.Email))
                 .Select(u => new { u.Name, u.Email })
                 .ToListAsync();
@@ -452,9 +458,12 @@ public sealed class ApprovalNotificationService(
             var applicantName = applicant?.Name ?? "未知";
 
             // 收件人同 NotifyFinancePaymentAsync：以 DepartmentCodes.FinanceStep 比對，不可硬編碼 "FIN"
+            // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains，會丟例外並被下方 catch 吞掉（通知靜默不送）
+            string[] deptCodes = [.. DepartmentCodes.FinanceStep];
             var recipients = await db.Users.AsNoTracking()
-                .Where(u => u.Department != null && u.Department.Code != null
-                         && DepartmentCodes.FinanceStep.Contains(u.Department.Code)
+                .Where(u => u.Status == "active"
+                         && u.Department != null && u.Department.Code != null
+                         && deptCodes.Contains(u.Department.Code)
                          && !u.IsSuperAdmin && !string.IsNullOrEmpty(u.Email))
                 .Select(u => new { u.Name, u.Email })
                 .ToListAsync();
