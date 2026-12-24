@@ -443,6 +443,17 @@ public static class DepartmentCodes
         };
 
     /// <summary>
+    /// 每日「撥款日將屆」提醒的個人排除名單（2026-12-24，依客戶要求）：
+    /// 即使屬於 <see cref="PaymentReminderNotify"/> 部門也不推。以 seed 固定 Id 比對（各環境相同），不受改名 / 換部門影響。
+    /// 只影響每日撥款提醒，不影響「可撥款」最終核准通知與撥款權限。
+    /// </summary>
+    public static readonly IReadOnlySet<Guid> PaymentReminderExcludedUserIds =
+        new HashSet<Guid>
+        {
+            new("b56b8afd-1663-4317-9007-4560da27239d"), // Charles
+        };
+
+    /// <summary>
     /// 指定審核者「部門最高層級自動略過」限定部門（2026-07 新增）：
     /// 僅當第一個指定審核步驟（先選部門模式）選的部門屬於此集合時，
     /// 首位指定人若為該部門職稱最高者，才會自動略過其後的指定審核步驟；其餘部門一律不抑制。
