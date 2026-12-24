@@ -427,8 +427,9 @@
 | GET | `/calendar-days?year=` | `calendar-days:read` | 指定年份行事曆 |
 | POST | `/calendar-days/import?year=` | `calendar-days:write` | 從外部行事曆匯入（**整年 RemoveRange 後重建**；加倍工資日另表存放不受影響） |
 | POST / PUT / PATCH / DELETE | `/calendar-days[/{id}]` | `calendar-days:write` / `:delete` | 手動維護單筆 |
-| GET | `/calendar-days/double-pay?year=` | `calendar-days:read` | 加倍工資日（選舉投票日等）清單 `{id, date, name}` |
-| POST | `/calendar-days/double-pay` | `calendar-days:write` | 新增 `{date, name}`：日期 ±3 年（`RequestDateGuard`）、不可重複、**不可是國定假日** |
+| GET | `/calendar-days/double-pay?year=` | `calendar-days:read` | 加倍工資日（選舉投票日等）清單 `{id, date, name, appliesToAll, users:[{userId, name}]}` |
+| POST | `/calendar-days/double-pay` | `calendar-days:write` | 新增 `{date, name, appliesToAll?, userIds?}`：日期 ±3 年（`RequestDateGuard`）、不可重複、**不可是國定假日**；`appliesToAll` 未帶＝true（全體）；false＝指定員工（地區性選舉 / 補選，2026-12），`userIds` 至少 1 人、須為存在的非 Superadmin（不限在職） |
+| PUT | `/calendar-days/double-pay/{id}` | `calendar-days:write` | 修改 `{name, appliesToAll, userIds?}`（2026-12）：名單整批替換、全體時清空名單；**日期不可改**（刪除重建）；已過的日子會提醒薪資跟著重算 |
 | DELETE | `/calendar-days/double-pay/{id}` | `calendar-days:delete` | 刪除（已過的日子會提醒薪資跟著重算） |
 
 規則見 [business/payroll-formula.md §13](business/payroll-formula.md)。

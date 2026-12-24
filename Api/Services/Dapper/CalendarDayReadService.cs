@@ -38,14 +38,33 @@ public sealed class CalendarDayReadService(IDbConnection db) : ICalendarDayReadS
     public async Task<IEnumerable<DoublePayDayDto>> GetDoublePayDaysByYearAsync(int year)
     {
         const string sql = """
-            SELECT Id, Date, Name
+            SELECT Id, Date, Name, AppliesToAll
             FROM DoublePayDays
             WHERE Date >= DATEFROMPARTS(@Year, 1, 1) AND Date < DATEFROMPARTS(@Year + 1, 1, 1)
-            ORDER BY Date
+            ORDER BY Date;
+
+            SELECT du.DoublePayDayId, du.UserId, u.Name
+            FROM DoublePayDayUsers du
+            JOIN DoublePayDays d ON d.Id = du.DoublePayDayId
+            JOIN Users u ON u.Id = du.UserId
+            WHERE d.Date >= DATEFROMPARTS(@Year, 1, 1) AND d.Date < DATEFROMPARTS(@Year + 1, 1, 1)
+            ORDER BY u.Name;
             """;
 
-        return await db.QueryAsync<DoublePayDayDto>(sql, new { Year = year });
+        using var multi = await db.QueryMultipleAsync(sql, new { Year = year });
+        var days  = (await multi.ReadAsync<DoublePayDayRow>()).ToList();
+        var users = (await multi.ReadAsync<DoublePayDayUserRow>())
+            .GroupBy(u => u.DoublePayDayId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<DoublePayDayUserDto>)
+                g.Select(u => new DoublePayDayUserDto(u.UserId, u.Name)).ToList());
+
+        return days.Select(d => new DoublePayDayDto(
+            d.Id, d.Date, d.Name, d.AppliesToAll,
+            users.TryGetValue(d.Id, out var list) ? list : []));
     }
+
+    private sealed record DoublePayDayRow(int Id, DateTime Date, string Name, bool AppliesToAll);
+    private sealed record DoublePayDayUserRow(int DoublePayDayId, Guid UserId, string Name);
 
     /// <summary>計算日期範圍內的放假天數</summary>
     public async Task<int> CountHolidaysAsync(DateTime startDate, DateTime endDate)

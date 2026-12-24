@@ -176,10 +176,9 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
             return new BadRequestObjectResult(ApiResponse.Fail("請選擇日期。"));
 
         var name = body.Name?.Trim() ?? "";
-        if (name.Length == 0)
-            return new BadRequestObjectResult(ApiResponse.Fail("請填寫名稱。"));
-        if (name.Length > 50)
-            return new BadRequestObjectResult(ApiResponse.Fail("名稱最多 50 字。"));
+        var nameError = ValidateDoublePayName(name);
+        if (nameError is not null)
+            return new BadRequestObjectResult(ApiResponse.Fail(nameError));
 
         RequestDateGuard.Ensure(body.Date, "日期");
         var date = body.Date.Date;
@@ -193,19 +192,110 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
             return new BadRequestObjectResult(ApiResponse.Fail(
                 $"{date:yyyy-MM-dd} 已是國定假日（{calendar.Description}），出勤本來就會加倍計薪，不需再設加倍工資日。"));
 
+        // 未帶 appliesToAll ＝ 全體（舊版前端相容）
+        var appliesToAll = body.AppliesToAll ?? true;
+        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(appliesToAll, body.UserIds);
+        if (scopeError is not null)
+            return new BadRequestObjectResult(ApiResponse.Fail(scopeError));
+
         var sub = req.HttpContext.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
         var entity = new DoublePayDay
         {
-            Date        = date,
-            Name        = name,
-            CreatedAt   = Clock.Now,
-            CreatedById = Guid.TryParse(sub, out var uid) ? uid : null,
+            Date         = date,
+            Name         = name,
+            AppliesToAll = appliesToAll,
+            CreatedAt    = Clock.Now,
+            CreatedById  = Guid.TryParse(sub, out var uid) ? uid : null,
+            Users        = userIds.Select(id => new DoublePayDayUser { UserId = id }).ToList(),
         };
         db.DoublePayDays.Add(entity);
         await db.SaveChangesAsync();
 
-        return new OkObjectResult(ApiResponse.Ok(
-            new DoublePayDayDto(entity.Id, entity.Date, entity.Name), "已新增加倍工資日。"));
+        return new OkObjectResult(ApiResponse.Ok(await LoadDoublePayDayDtoAsync(entity.Id), "已新增加倍工資日。"));
+    }
+
+    /// <summary>
+    /// 修改加倍工資日的名稱與適用對象（名單整批替換；日期不可改，要改請刪除重建）。
+    /// 薪資即時重算、無月結快照，改了過去日期的適用對象，該月加倍工資會跟著變。
+    /// </summary>
+    public async Task<IActionResult> UpdateDoublePayDayAsync(string id, HttpRequest req)
+    {
+        if (!int.TryParse(id, out var intId))
+            return new BadRequestObjectResult(ApiResponse.Fail("Invalid ID format."));
+
+        var body = await req.ReadFromJsonAsync<UpdateDoublePayDayRequest>();
+        if (body is null)
+            return new BadRequestObjectResult(ApiResponse.Fail("請提供修改內容。"));
+
+        var entity = await db.DoublePayDays.Include(d => d.Users).FirstOrDefaultAsync(d => d.Id == intId);
+        if (entity is null)
+            return new NotFoundObjectResult(ApiResponse.Fail("找不到該加倍工資日。"));
+
+        var name = body.Name?.Trim() ?? "";
+        var nameError = ValidateDoublePayName(name);
+        if (nameError is not null)
+            return new BadRequestObjectResult(ApiResponse.Fail(nameError));
+
+        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(body.AppliesToAll, body.UserIds);
+        if (scopeError is not null)
+            return new BadRequestObjectResult(ApiResponse.Fail(scopeError));
+
+        entity.Name         = name;
+        entity.AppliesToAll = body.AppliesToAll;
+
+        // 名單整批替換：保留仍在名單內的列，移除不在的、補上新的
+        var keep = userIds.ToHashSet();
+        db.DoublePayDayUsers.RemoveRange(entity.Users.Where(u => !keep.Contains(u.UserId)));
+        var existing = entity.Users.Select(u => u.UserId).ToHashSet();
+        foreach (var uid in userIds.Where(u => !existing.Contains(u)))
+            entity.Users.Add(new DoublePayDayUser { UserId = uid });
+
+        await db.SaveChangesAsync();
+
+        var message = entity.Date < Clock.Today
+            ? "已儲存。該日已過，次月薪資的加倍工資會跟著重算，若已發薪請另行處理。"
+            : "已儲存。";
+        return new OkObjectResult(ApiResponse.Ok(await LoadDoublePayDayDtoAsync(entity.Id), message));
+    }
+
+    private static string? ValidateDoublePayName(string name) =>
+        name.Length == 0 ? "請填寫名稱。"
+        : name.Length > 50 ? "名稱最多 50 字。"
+        : null;
+
+    /// <summary>
+    /// 適用對象正規化：全體時名單一律清空（忽略傳入值）；指定時去重、至少 1 人、須為存在的非 Superadmin 使用者。
+    /// 刻意不限在職 —— 事後補設過去的選舉日時，當天有出勤的人可能已離職，仍應補發。
+    /// </summary>
+    private async Task<(List<Guid> UserIds, string? Error)> NormalizeDoublePayUsersAsync(bool appliesToAll, List<Guid>? userIds)
+    {
+        if (appliesToAll) return ([], null);
+
+        var ids = (userIds ?? []).Where(g => g != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0)
+            return ([], "選擇「指定員工」時，請至少勾選一位員工。");
+
+        var found = await db.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id) && !u.IsSuperAdmin)
+            .CountAsync();
+        if (found != ids.Count)
+            return ([], "名單中有不存在的員工，請重新整理後再試。");
+
+        return (ids, null);
+    }
+
+    private async Task<DoublePayDayDto> LoadDoublePayDayDtoAsync(int id)
+    {
+        var d = await db.DoublePayDays.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id, x.Date, x.Name, x.AppliesToAll,
+                Users = x.Users.Select(u => new { u.UserId, u.User!.Name }).OrderBy(u => u.Name).ToList(),
+            })
+            .FirstAsync();
+        return new DoublePayDayDto(d.Id, d.Date, d.Name, d.AppliesToAll,
+            d.Users.Select(u => new DoublePayDayUserDto(u.UserId, u.Name)).ToList());
     }
 
     /// <summary>刪除加倍工資日（薪資即時重算、無月結快照，刪除後該月加倍工資即消失）</summary>
