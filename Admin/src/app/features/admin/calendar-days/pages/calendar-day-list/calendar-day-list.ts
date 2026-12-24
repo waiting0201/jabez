@@ -1,7 +1,7 @@
 import {Component, OnInit, inject, signal, computed} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {CalendarDayService} from '../../services/calendar-day.service';
-import {CalendarDay, DoublePayDay} from '../../models/calendar-day.model';
+import {CalendarDay, DeptLookupRow, DoublePayDay, UserLookupRow} from '../../models/calendar-day.model';
 import {ToastrService} from 'ngx-toastr';
 import {DatePipe} from '@angular/common';
 import {AuthService} from '@core/auth/services/auth.service';
@@ -54,10 +54,43 @@ export class CalendarDayList implements OnInit {
   /** 加倍工資日的日期集合（yyyy-MM-dd），供表格列加註 badge */
   doublePayDates = computed(() => new Set(this.doublePayDays().map(d => d.date.slice(0, 10))));
 
-  /** 新增加倍工資日表單 */
+  /** 加倍工資日表單（新增與編輯共用；editingDoublePayId 非 null＝編輯，日期不可改） */
+  editingDoublePayId = signal<number | null>(null);
   newDoublePayDate = signal<string>('');
   newDoublePayName = signal<string>('');
+  /** 適用對象：true＝全體員工；false＝指定員工（地區性選舉 / 補選） */
+  newDoublePayAll = signal<boolean>(true);
+  newDoublePayUserIds = signal<string[]>([]);
   savingDoublePay = signal<boolean>(false);
+
+  /** 展開人名清單的加倍工資日 id */
+  expandedDoublePayId = signal<number | null>(null);
+
+  /** 挑選員工用的部門 / 員工清單（第一次切到「指定員工」才載入） */
+  pickerDepartments = signal<DeptLookupRow[]>([]);
+  pickerUsers = signal<UserLookupRow[]>([]);
+  private pickerLoaded = false;
+  pickerDeptId = signal<number | null>(null);
+  pickerSearch = signal<string>('');
+
+  /** 候選人：在職員工，依部門 / 姓名篩選 */
+  readonly pickerCandidates = computed(() => {
+    const deptId = this.pickerDeptId();
+    const q = this.pickerSearch().trim();
+    return this.pickerUsers().filter(u =>
+      u.status === 'active'
+      && (!deptId || u.departmentId === deptId)
+      && (!q || u.name.includes(q)));
+  });
+
+  /** 已選員工（含已離職、不在候選清單者，名稱取自 lookup 或編輯中那筆的回傳） */
+  private editingUserNames = new Map<string, string>();
+  readonly pickerSelected = computed(() => {
+    const names = new Map(this.pickerUsers().map(u => [u.id, u.name]));
+    return this.newDoublePayUserIds().map(id => ({
+      id, name: names.get(id) ?? this.editingUserNames.get(id) ?? '（未知員工）',
+    }));
+  });
 
   readonly minDate = MIN_REQUEST_DATE;
   readonly maxDate = MAX_REQUEST_DATE;
@@ -75,6 +108,7 @@ export class CalendarDayList implements OnInit {
   onYearChange(year: number): void {
     this.selectedYear.set(Number(year));
     this.cancelEdit();
+    this.resetDoublePayForm();
     this.loadData();
   }
 
@@ -114,20 +148,85 @@ export class CalendarDayList implements OnInit {
     });
   }
 
-  /** 新增加倍工資日 */
-  addDoublePayDay(): void {
+  /** 切換適用對象；切到「指定員工」時載入挑選清單 */
+  setDoublePayAll(all: boolean): void {
+    this.newDoublePayAll.set(all);
+    if (!all) this.loadPicker();
+  }
+
+  private loadPicker(): void {
+    if (this.pickerLoaded) return;
+    this.pickerLoaded = true;
+    this.svc.getDepartmentLookup().subscribe({
+      next: d => this.pickerDepartments.set(d ?? []),
+      error: () => {},
+    });
+    this.svc.getUserLookup().subscribe({
+      next: u => this.pickerUsers.set(u ?? []),
+      error: () => { this.pickerLoaded = false; this.toastr.error('載入員工清單失敗'); },
+    });
+  }
+
+  isPicked(userId: string): boolean {
+    return this.newDoublePayUserIds().includes(userId);
+  }
+
+  togglePicked(userId: string): void {
+    this.newDoublePayUserIds.update(ids =>
+      ids.includes(userId) ? ids.filter(x => x !== userId) : [...ids, userId]);
+  }
+
+  /** 把目前篩選出的候選人全部加入名單 */
+  pickAllCandidates(): void {
+    const add = this.pickerCandidates().map(u => u.id);
+    this.newDoublePayUserIds.update(ids => [...new Set([...ids, ...add])]);
+  }
+
+  /** 進入編輯：把該筆帶回表單 */
+  editDoublePayDay(day: DoublePayDay): void {
+    this.editingDoublePayId.set(day.id);
+    this.newDoublePayDate.set(day.date.slice(0, 10));
+    this.newDoublePayName.set(day.name);
+    this.editingUserNames = new Map(day.users.map(u => [u.userId, u.name]));
+    this.newDoublePayUserIds.set(day.users.map(u => u.userId));
+    this.setDoublePayAll(day.appliesToAll);
+  }
+
+  /** 清空表單（取消編輯 / 儲存成功後） */
+  resetDoublePayForm(): void {
+    this.editingDoublePayId.set(null);
+    this.newDoublePayDate.set('');
+    this.newDoublePayName.set('');
+    this.newDoublePayAll.set(true);
+    this.newDoublePayUserIds.set([]);
+    this.editingUserNames = new Map();
+    this.pickerDeptId.set(null);
+    this.pickerSearch.set('');
+  }
+
+  /** 新增或儲存加倍工資日 */
+  saveDoublePayDay(): void {
+    const editId = this.editingDoublePayId();
     const date = this.newDoublePayDate();
     const name = this.newDoublePayName().trim();
+    const appliesToAll = this.newDoublePayAll();
+    const userIds = appliesToAll ? [] : this.newDoublePayUserIds();
     if (!date) { this.toastr.warning('請選擇日期'); return; }
     if (!name) { this.toastr.warning('請填寫名稱'); return; }
+    if (!appliesToAll && userIds.length === 0) { this.toastr.warning('請至少勾選一位適用員工'); return; }
     if (this.savingDoublePay()) return;
 
     this.savingDoublePay.set(true);
-    this.svc.createDoublePayDay({date, name}).subscribe({
+    const req$ = editId === null
+      ? this.svc.createDoublePayDay({date, name, appliesToAll, userIds})
+      : this.svc.updateDoublePayDay(editId, {name, appliesToAll, userIds});
+    req$.subscribe({
       next: () => {
-        this.toastr.success('已新增加倍工資日');
-        this.newDoublePayDate.set('');
-        this.newDoublePayName.set('');
+        this.toastr.success(editId === null ? '已新增加倍工資日' : '已儲存加倍工資日');
+        if (editId !== null && date < this.todayStr()) {
+          this.toastr.info('該日已過，次月薪資的加倍工資會跟著重算，若已發薪請另行處理。');
+        }
+        this.resetDoublePayForm();
         this.savingDoublePay.set(false);
         // 新增的日期可能不在目前選擇的年份，切到該年才看得到
         const year = Number(date.slice(0, 4));
@@ -135,10 +234,19 @@ export class CalendarDayList implements OnInit {
         else this.loadDoublePayDays();
       },
       error: (err) => {
-        this.toastr.error(err?.error?.message ?? '新增失敗');
+        this.toastr.error(err?.error?.message ?? (editId === null ? '新增失敗' : '儲存失敗'));
         this.savingDoublePay.set(false);
       },
     });
+  }
+
+  private todayStr(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  toggleExpandDoublePay(id: number): void {
+    this.expandedDoublePayId.update(cur => cur === id ? null : id);
   }
 
   /** 刪除加倍工資日 */
@@ -149,6 +257,7 @@ export class CalendarDayList implements OnInit {
     this.svc.deleteDoublePayDay(day.id).subscribe({
       next: () => {
         this.doublePayDays.update(list => list.filter(d => d.id !== day.id));
+        if (this.editingDoublePayId() === day.id) this.resetDoublePayForm();
         this.toastr.success('刪除成功');
       },
       error: () => this.toastr.error('刪除失敗'),

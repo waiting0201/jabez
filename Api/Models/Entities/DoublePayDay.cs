@@ -9,6 +9,10 @@ namespace Jabez.Api.Models.Entities;
 ///
 /// ⚠ 刻意獨立於 <see cref="CalendarDay"/>：行事曆有名稱就會被 <c>PublicHolidayRule</c> 判成國定假日、
 /// 蓋過個人排班；且 <c>ImportYearAsync</c> 是整年 RemoveRange 重建，寫在行事曆上會被匯入洗掉。
+///
+/// **適用對象（2026-12）**：<see cref="AppliesToAll"/> = true 為全體員工（全國性選舉）；false 只限
+/// <see cref="Users"/> 名單（地區性選舉 / 補選：僅設籍於該選區、有投票權者）。刻意用明確旗標、
+/// 不以「名單為空＝全體」表達 —— 名單被誤清空時會靜默變成全公司加發。
 /// </summary>
 public class DoublePayDay
 {
@@ -18,4 +22,8 @@ public class DoublePayDay
     public DateTime CreatedAt { get; set; }
     /// <summary>建立者（不建 FK，免除刪使用者時的清洗）。</summary>
     public Guid? CreatedById { get; set; }
+    /// <summary>true＝全體員工；false＝僅 <see cref="Users"/> 名單內的人。既有資料回填 true。</summary>
+    public bool AppliesToAll { get; set; } = true;
+
+    public ICollection<DoublePayDayUser> Users { get; set; } = new List<DoublePayDayUser>();
 }

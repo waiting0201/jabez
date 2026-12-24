@@ -2025,6 +2025,9 @@ namespace Jabez.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AppliesToAll")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -2045,6 +2048,30 @@ namespace Jabez.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("DoublePayDays");
+                });
+
+            modelBuilder.Entity("Jabez.Api.Models.Entities.DoublePayDayUser", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DoublePayDayId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("DoublePayDayId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("DoublePayDayUsers");
                 });
 
             modelBuilder.Entity("Jabez.Api.Models.Entities.EducationRecord", b =>
@@ -8639,6 +8666,25 @@ namespace Jabez.Api.Data.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("Jabez.Api.Models.Entities.DoublePayDayUser", b =>
+                {
+                    b.HasOne("Jabez.Api.Models.Entities.DoublePayDay", "DoublePayDay")
+                        .WithMany("Users")
+                        .HasForeignKey("DoublePayDayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Jabez.Api.Models.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("DoublePayDay");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Jabez.Api.Models.Entities.EducationRecord", b =>
                 {
                     b.HasOne("Jabez.Api.Models.Entities.EmployeeProfile", null)
@@ -9593,6 +9639,11 @@ namespace Jabez.Api.Data.Migrations
                 {
                     b.Navigation("Children");
 
+                    b.Navigation("Users");
+                });
+
+            modelBuilder.Entity("Jabez.Api.Models.Entities.DoublePayDay", b =>
+                {
                     b.Navigation("Users");
                 });
 

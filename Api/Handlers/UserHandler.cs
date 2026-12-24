@@ -779,6 +779,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             await db.EscalationOverrides.Where(o => o.ReviewerId == guid).ExecuteDeleteAsync();
             await db.ApprovalRecords.Where(r => r.ReviewedById == guid).ExecuteDeleteAsync();
             await db.TravelRequestParticipants.Where(p => p.UserId == guid).ExecuteDeleteAsync();
+            await db.DoublePayDayUsers.Where(u => u.UserId == guid).ExecuteDeleteAsync();
             await db.AttendanceReminderLogs.Where(l => l.UserId == guid).ExecuteDeleteAsync();
             await db.PaymentReminderLogs.Where(l => l.FinanceUserId == guid).ExecuteDeleteAsync();
 

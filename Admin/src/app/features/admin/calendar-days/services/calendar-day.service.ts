@@ -3,7 +3,8 @@ import {HttpClient} from '@angular/common/http';
 import {Observable} from 'rxjs';
 import {
   CalendarDay, CalendarDayCreateDto, CalendarDayUpdateDto, CalendarImportResult,
-  DoublePayDay, DoublePayDayCreateDto,
+  DoublePayDay, DoublePayDayCreateDto, DoublePayDayUpdateDto,
+  DeptLookupRow, UserLookupRow,
 } from '../models/calendar-day.model';
 import {environment} from '@/environments/environment';
 
@@ -47,8 +48,23 @@ export class CalendarDayService {
     return this.http.post<DoublePayDay>(`${this.base}/double-pay`, data);
   }
 
+  /** 修改加倍工資日的名稱與適用對象 */
+  updateDoublePayDay(id: number, data: DoublePayDayUpdateDto): Observable<DoublePayDay> {
+    return this.http.put<DoublePayDay>(`${this.base}/double-pay/${id}`, data);
+  }
+
   /** 刪除加倍工資日 */
   deleteDoublePayDay(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/double-pay/${id}`);
+  }
+
+  /** 部門清單（輕量端點，供加倍工資日挑選員工篩選） */
+  getDepartmentLookup(): Observable<DeptLookupRow[]> {
+    return this.http.get<DeptLookupRow[]>(`${environment.apiUrl}/departments/lookup`);
+  }
+
+  /** 員工清單（輕量端點，全公司；地區性選舉的投票權看戶籍，與部門可見性無關） */
+  getUserLookup(): Observable<UserLookupRow[]> {
+    return this.http.get<UserLookupRow[]>(`${environment.apiUrl}/users/lookup`);
   }
 }

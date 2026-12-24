@@ -138,10 +138,14 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
                 -- 加倍工資日（選舉投票日等，DoublePayDays）：當天照個人排班走，**只認上班打卡**。
                 -- ⚠ 刻意不收加班單：休假日加班者照一般休假日計酬、不加發日薪（休假日上下班卡鎖定，
                 --   只會有加班卡，ClockInTime 為空，故不會被這段算進來）。不套切換日條件（舊制同樣成立）。
+                -- 適用對象（2026-12）：AppliesToAll = 0 時只算名單內的人（地區性選舉 / 補選僅設籍選區者有投票權）。
                 SELECT a.UserId, CAST(a.RecordDate AS date)
                 FROM AttendanceRecords a
                 JOIN DoublePayDays p ON p.Date = CAST(a.RecordDate AS date)
                 WHERE a.ClockInTime IS NOT NULL
+                  AND (p.AppliesToAll = 1
+                       OR EXISTS (SELECT 1 FROM DoublePayDayUsers du
+                                  WHERE du.DoublePayDayId = p.Id AND du.UserId = a.UserId))
                   AND p.Date >= @PrevMonthFirstDay
                   AND p.Date <  @CurrMonthFirstDay
             )

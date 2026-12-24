@@ -875,6 +875,10 @@ dotnet ef migrations add <DescriptiveName>
         → dotnet ef migrations add <Name> → 啟動 API 自動套用
 ```
 
+**新增 bool 欄位、既有列要回填 `true` 時**（例：`DoublePayDay.AppliesToAll`，2026-12）：**不可**在 Configuration 寫 `HasDefaultValue(true)` ——
+bool 的 CLR 預設是 `false`，EF 會把 `false` 當成「未設定」改用 DB 預設值，於是程式明確存 `false` 的列**靜默變成 `true`**。
+正確做法是 entity 初始值寫 `= true`，並只改產生出來的 migration 的 `AddColumn(... defaultValue: true)`（只影響既有列的回填）。
+
 ### 8.4 索引一律宣告在 Configuration，不可只寫在手寫 Migration（**重要**）
 
 在 Migration 裡直接 `migrationBuilder.CreateIndex(...)` 但**沒有**在 `<Entity>Configuration.cs` 補
