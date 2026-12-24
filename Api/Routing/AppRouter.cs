@@ -358,6 +358,7 @@ public sealed class AppRouter(
             // ── Calendar Days（行事曆管理）─────────────────────────────────────────
             ("GET",    ["calendar-days"])                                  => await calendarDays.GetByYearAsync(req),
             ("GET",    ["calendar-days", "double-pay"])                   => await calendarDays.GetDoublePayDaysAsync(req),
+            ("GET",    ["calendar-days", "double-pay", "ineligible"])     => await calendarDays.GetDoublePayIneligibleAsync(req),
             ("POST",   ["calendar-days", "double-pay"])                   => await calendarDays.CreateDoublePayDayAsync(req),
             ("PUT",    ["calendar-days", "double-pay", var dpUpdId])      => await calendarDays.UpdateDoublePayDayAsync(dpUpdId, req),
             ("DELETE", ["calendar-days", "double-pay", var dpId])         => await calendarDays.DeleteDoublePayDayAsync(dpId),

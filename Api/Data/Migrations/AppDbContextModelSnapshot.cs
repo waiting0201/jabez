@@ -2037,6 +2037,10 @@ namespace Jabez.Api.Data.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("date");
 
+                    b.Property<string>("ElectionType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -7440,6 +7444,11 @@ namespace Jabez.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<bool>("HasNoVotingRight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<decimal?>("HealthInsuranceOverride")
                         .HasColumnType("decimal(18,2)");
 
@@ -7579,6 +7588,7 @@ namespace Jabez.Api.Data.Migrations
                             CompensatoryOpeningHours = 0m,
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Email = "sa@system.local",
+                            HasNoVotingRight = false,
                             IsDisabled = false,
                             IsIndigenous = false,
                             IsLowIncome = false,
@@ -7605,6 +7615,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 2,
                             Email = "cherng1217@hotmail.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2023, 12, 14, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7633,6 +7644,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 2, 10, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 1,
                             Email = "bob@example.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2024, 2, 7, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7661,6 +7673,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 3, 5, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 3,
                             Email = "carol@example.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2024, 3, 2, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7689,6 +7702,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 4,
                             Email = "hank@example.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2010, 1, 4, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7717,6 +7731,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 5,
                             Email = "cherng1217@gmail.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2012, 5, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7747,6 +7762,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 5,
                             Email = "Ting@example.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2020, 5, 29, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7777,6 +7793,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 1,
                             Email = "accounting@example.com",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2009, 12, 29, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7807,6 +7824,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 8,
                             Email = "tin@jacreative.com.tw",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2019, 12, 26, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,
@@ -7835,6 +7853,7 @@ namespace Jabez.Api.Data.Migrations
                             CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DepartmentId = 9,
                             Email = "arwen@jacreative.com.tw",
+                            HasNoVotingRight = false,
                             HireDate = new DateTime(2024, 7, 28, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsDisabled = false,
                             IsIndigenous = false,

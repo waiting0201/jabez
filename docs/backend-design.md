@@ -506,6 +506,7 @@ RequestDateGuard.EnsurePastWithin(body.ChildBirthDate, "子女出生日期",
 
 | 守門 | 位置 | 規則 |
 |---|---|---|
+| 投票資格（加倍工資日） | `Common/VotingEligibility`（純函式：`MinAgeFor` / `MeetsAge` / `IneligibleReason`） | 無投票權旗標（`User.HasNoVotingRight`）＋ 年齡（選舉 20、公投 18，算至投票日前一日 ⇔ `Birthday < 投票日 − N 年`；`ElectionType` NULL 不檢查、生日未填視為符合）。`CalendarDayHandler`（指定名單驗證、`/double-pay/ineligible`）直接呼叫；薪資 SQL（`PayrollReadService.publicHolidayWorkSql`）以參數帶入同一組常數、條件寫法須一致 |
 | 下班專案工時佔比 | `Common/ProjectAllocationValidator`（`Validate` 純函式 + `EnsureProjectsActiveAsync`） | clock-out 與 `PUT /attendances/today/project-allocations` 共用：至少 1 筆、專案不重複、每筆 > 0 且 ≤ 100 且最多 2 位小數、合計精確 = 100、專案須存在且 active；與下班卡同一次 SaveChanges 寫入，當日修改走 execution strategy 交易（先刪後加）；刪專案由 `ProjectHandler.DeleteAsync` 阻擋（NO_ACTION FK）。工時總表（`reports-work-hours:read`）的 8 小時常數單一真相為 `WorkHoursReportHandler.HoursPerDay`，見 [project-work-hours.md](business/project-work-hours.md) |
 | 打卡 | `Services/AttendancePunchGuard` | 強制 GPS + Cloudflare Turnstile（`Services/TurnstileVerifier`，`Turnstile:Mode` off / log / enforce，Cloudflare 連不到 fail-open）+ 一次性挑戰碼（見 9.5）+ `AttendancePunchLogs` |
 | 作廢（2026-12） | `Common/ApprovalVoidRules`（狀態規則，純函式）+ `Services/ApprovalVoidService`（逐型別擋下條件與連動，static、不 SaveChanges） | `PATCH /approval-tasks/{type}/{id}/void`，權限 `approval-tasks:void` / Superadmin；作廢後 `ApprovalStatus='voided'` 屬**終止狀態**，紀錄寫多型表 `ApprovalVoidLogs`。**新增任何以排除清單判斷「有效單」的查詢（`!= 'rejected'`、`<> 'draft'` 的統計）時，必須一併排除 `voided`**，否則作廢單會繼續佔發票號碼 / 同日額度 / 金額，見 [approval-flow.md §作廢](business/approval-flow.md) |

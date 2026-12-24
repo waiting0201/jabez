@@ -109,6 +109,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IsShiftWorker)
                .HasDefaultValue(false);
 
+        // 無投票權（外籍等）：預設 false，加倍工資日不加發。HasDefaultValue(false) 與 CLR 預設一致，無 sentinel 問題
+        builder.Property(u => u.HasNoVotingRight)
+               .HasDefaultValue(false);
+
         // 自訂上下班時段（"HH:mm"，比照 SystemSetting.WorkStartTime）
         builder.Property(u => u.CustomWorkStartTime).HasMaxLength(5);
         builder.Property(u => u.CustomWorkEndTime).HasMaxLength(5);

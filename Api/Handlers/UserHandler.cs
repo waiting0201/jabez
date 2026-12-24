@@ -383,6 +383,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             ShowOvertimePay = !form.ContainsKey("showOvertimePay") || form["showOvertimePay"] == "true",
             CompensatoryOpeningHours = decimal.TryParse(form["compensatoryOpeningHours"], out var coh) ? coh : 0m,
             IsShiftWorker = form["isShiftWorker"] == "true",
+            HasNoVotingRight = form["hasNoVotingRight"] == "true",
             CustomWorkStartTime = customStart,
             CustomWorkEndTime   = customEnd,
             WorkCounty    = ParseWorkCounty(form),
@@ -561,6 +562,8 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             user.CompensatoryOpeningHours = decimal.TryParse(form["compensatoryOpeningHours"], out var coh) ? coh : 0m;
         if (form.ContainsKey("isShiftWorker"))
             user.IsShiftWorker = form["isShiftWorker"] == "true";
+        if (form.ContainsKey("hasNoVotingRight"))
+            user.HasNoVotingRight = form["hasNoVotingRight"] == "true";
         if (form.ContainsKey("hasCustomWorkHours"))
             (user.CustomWorkStartTime, user.CustomWorkEndTime) = ParseCustomWorkHours(form);
         // 空字串 / 空白 ＝ 清除個人覆寫（改沿用部門）；未帶 key ＝ 不變更
@@ -884,7 +887,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
 
     /// <summary>
     /// 非 Superadmin 修改「自己」時，下列欄位的**實質變更**一律擋下（值與現況相同＝前端整張表單回送，放行）：
-    /// 部門 / 職稱 / 狀態 / 職務代理人 / 補休期初時數 / 薪資欄 / 簽名檔。
+    /// 部門 / 職稱 / 狀態 / 職務代理人 / 補休期初時數 / 無投票權 / 薪資欄 / 簽名檔。
     /// 否則持 users:write 者可自行調到財務部、調高職級、改自己底薪，或換掉簽名檔冒簽。
     /// 薪資一項例外：持 users:salary-self-write 者放行（checkSalary=false，見 PayrollFieldAccess.CanEditOwnSalary）；
     /// 無 users:salary-read 者同樣不檢查 —— 其薪資欄在下方寫入段本就整段略過。
@@ -916,6 +919,10 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             var coh = decimal.TryParse(form["compensatoryOpeningHours"], out var v) ? v : 0m;
             if (coh != user.CompensatoryOpeningHours) blocked.Add("補休期初時數");
         }
+        // 無投票權影響加倍工資日是否加發（取消勾選＝自己多領），比照薪資不可自改
+        if (form.ContainsKey("hasNoVotingRight")
+            && (form["hasNoVotingRight"] == "true") != user.HasNoVotingRight)
+            blocked.Add("無投票權");
 
         if (checkSalary)
         {
@@ -1017,14 +1024,15 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
     /// <summary>稽核用的變更前後快照。薪資欄只比對「有無變更」、不落值；簽名檔只記「已變更」。</summary>
     private sealed record AuditSnapshot(
         string Name, string Email, string Status, int? DepartmentId, int? JobTitleId, Guid? AgentUserId,
-        decimal CompensatoryOpeningHours, string Salary, string? SignatureUrl, string Roles)
+        decimal CompensatoryOpeningHours, string Salary, string? SignatureUrl, string Roles, bool HasNoVotingRight)
     {
         public static AuditSnapshot Capture(User u) => new(
             u.Name, u.Email, u.Status, u.DepartmentId, u.JobTitleId, u.AgentUserId, u.CompensatoryOpeningHours,
             string.Join("|", u.BaseSalary, u.MealAllowance, u.OvertimePay, u.HealthInsuranceOverride, u.LaborInsuranceOverride,
                         u.LaborPensionSelfContributionRate, u.OtherAllowance, u.AdjustmentDifference),
             u.SignatureUrl,
-            string.Join(",", u.UserRoles.Select(r => r.RoleId).OrderBy(x => x)));
+            string.Join(",", u.UserRoles.Select(r => r.RoleId).OrderBy(x => x)),
+            u.HasNoVotingRight);
 
         public static string Diff(AuditSnapshot a, AuditSnapshot b)
         {
@@ -1040,6 +1048,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             if (a.Salary != b.Salary) parts.Add("salary: changed");
             if (a.SignatureUrl != b.SignatureUrl) parts.Add("signature: changed");
             D("roleIds", a.Roles, b.Roles);
+            D("hasNoVotingRight", a.HasNoVotingRight, b.HasNoVotingRight);
             return string.Join("; ", parts);
         }
     }

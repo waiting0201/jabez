@@ -46,6 +46,10 @@ public class User
     // 使其能正常請六日的假；連帶影響打卡「休假日免下班卡」與週末打卡提醒。
     public bool      IsShiftWorker { get; set; } = false;
 
+    // 無中華民國投票權（如外籍人士，2026-12）：任何加倍工資日（選舉 / 公投投票日）一律不加發。
+    // 外籍身分不會因選舉而異，故標在人身上、設定一次，而非每個加倍工資日各設除外名單。
+    public bool      HasNoVotingRight { get; set; } = false;
+
     // 自訂上下班時段（賣店等，"HH:mm"；兩者皆 null ＝ 公司預設時段）。
     // **僅四週彈性工時切換後生效**：決定上下班 LINE 提醒時點、上班打卡開放 / 準時界線、
     // 應下班時間與正常下班帶，推導規則單一真相為 ClockProfile（Common/ClockRules.cs）。

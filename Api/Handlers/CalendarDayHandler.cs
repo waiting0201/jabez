@@ -192,9 +192,14 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
             return new BadRequestObjectResult(ApiResponse.Fail(
                 $"{date:yyyy-MM-dd} 已是國定假日（{calendar.Description}），出勤本來就會加倍計薪，不需再設加倍工資日。"));
 
+        // 未帶 electionType ＝ null（不檢查年齡，舊版前端相容）；有帶則須合法
+        var electionType = string.IsNullOrWhiteSpace(body.ElectionType) ? null : body.ElectionType.Trim();
+        if (electionType is not null && !VotingEligibility.IsValidType(electionType))
+            return new BadRequestObjectResult(ApiResponse.Fail("投票類型不正確，請選擇「選舉」或「公民投票」。"));
+
         // 未帶 appliesToAll ＝ 全體（舊版前端相容）
         var appliesToAll = body.AppliesToAll ?? true;
-        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(appliesToAll, body.UserIds);
+        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(appliesToAll, body.UserIds, date, electionType);
         if (scopeError is not null)
             return new BadRequestObjectResult(ApiResponse.Fail(scopeError));
 
@@ -204,6 +209,7 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
             Date         = date,
             Name         = name,
             AppliesToAll = appliesToAll,
+            ElectionType = electionType,
             CreatedAt    = Clock.Now,
             CreatedById  = Guid.TryParse(sub, out var uid) ? uid : null,
             Users        = userIds.Select(id => new DoublePayDayUser { UserId = id }).ToList(),
@@ -236,12 +242,18 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
         if (nameError is not null)
             return new BadRequestObjectResult(ApiResponse.Fail(nameError));
 
-        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(body.AppliesToAll, body.UserIds);
+        // 修改時投票類型必填 —— 舊資料（null）編輯時須補選，否則無從判斷年齡門檻
+        var electionType = body.ElectionType?.Trim();
+        if (!VotingEligibility.IsValidType(electionType))
+            return new BadRequestObjectResult(ApiResponse.Fail("請選擇投票類型（選舉或公民投票）。"));
+
+        var (userIds, scopeError) = await NormalizeDoublePayUsersAsync(body.AppliesToAll, body.UserIds, entity.Date, electionType);
         if (scopeError is not null)
             return new BadRequestObjectResult(ApiResponse.Fail(scopeError));
 
         entity.Name         = name;
         entity.AppliesToAll = body.AppliesToAll;
+        entity.ElectionType = electionType;
 
         // 名單整批替換：保留仍在名單內的列，移除不在的、補上新的
         var keep = userIds.ToHashSet();
@@ -264,10 +276,12 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
         : null;
 
     /// <summary>
-    /// 適用對象正規化：全體時名單一律清空（忽略傳入值）；指定時去重、至少 1 人、須為存在的非 Superadmin 使用者。
-    /// 刻意不限在職 —— 事後補設過去的選舉日時，當天有出勤的人可能已離職，仍應補發。
+    /// 適用對象正規化：全體時名單一律清空（忽略傳入值）；指定時去重、至少 1 人、須為存在的非 Superadmin 使用者，
+    /// 且須具投票權（<see cref="VotingEligibility"/>：無投票權 / 未達年齡者擋下並點名 —— 薪資本來就不會算他們，
+    /// 留在名單上只會讓 HR 誤以為有加發）。刻意不限在職 —— 事後補設過去的選舉日時，當天有出勤的人可能已離職，仍應補發。
     /// </summary>
-    private async Task<(List<Guid> UserIds, string? Error)> NormalizeDoublePayUsersAsync(bool appliesToAll, List<Guid>? userIds)
+    private async Task<(List<Guid> UserIds, string? Error)> NormalizeDoublePayUsersAsync(
+        bool appliesToAll, List<Guid>? userIds, DateTime voteDate, string? electionType)
     {
         if (appliesToAll) return ([], null);
 
@@ -275,13 +289,46 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
         if (ids.Count == 0)
             return ([], "選擇「指定員工」時，請至少勾選一位員工。");
 
-        var found = await db.Users.AsNoTracking()
+        var users = await db.Users.AsNoTracking()
             .Where(u => ids.Contains(u.Id) && !u.IsSuperAdmin)
-            .CountAsync();
-        if (found != ids.Count)
+            .Select(u => new { u.Name, u.Birthday, u.HasNoVotingRight })
+            .ToListAsync();
+        if (users.Count != ids.Count)
             return ([], "名單中有不存在的員工，請重新整理後再試。");
 
+        var ineligible = users
+            .Select(u => (u.Name, Reason: VotingEligibility.IneligibleReason(u.HasNoVotingRight, u.Birthday, voteDate, electionType)))
+            .Where(x => x.Reason is not null)
+            .Select(x => $"{x.Name}（{x.Reason}）")
+            .ToList();
+        if (ineligible.Count > 0)
+            return ([], $"下列員工不具投票權，請自名單移除：{string.Join("、", ineligible)}。");
+
         return (ids, null);
+    }
+
+    /// <summary>
+    /// 挑選畫面用：指定投票日 + 類型下不具投票權的員工與原因（GET /calendar-days/double-pay/ineligible?date=&amp;electionType=）。
+    /// 只回原因（「無投票權」/「未滿 N 歲」），不回生日。
+    /// </summary>
+    public async Task<IActionResult> GetDoublePayIneligibleAsync(HttpRequest req)
+    {
+        if (!DateTime.TryParse(req.Query["date"], out var date))
+            return new BadRequestObjectResult(ApiResponse.Fail("請提供有效的日期。"));
+        string? electionType = req.Query["electionType"].ToString();
+        if (!VotingEligibility.IsValidType(electionType)) electionType = null;
+
+        var users = await db.Users.AsNoTracking()
+            .Where(u => !u.IsSuperAdmin)
+            .Select(u => new { u.Id, u.Birthday, u.HasNoVotingRight })
+            .ToListAsync();
+
+        var result = users
+            .Select(u => new DoublePayIneligibleUserDto(u.Id,
+                VotingEligibility.IneligibleReason(u.HasNoVotingRight, u.Birthday, date.Date, electionType) ?? ""))
+            .Where(x => x.Reason.Length > 0)
+            .ToList();
+        return new OkObjectResult(ApiResponse.Ok(result));
     }
 
     private async Task<DoublePayDayDto> LoadDoublePayDayDtoAsync(int id)
@@ -290,12 +337,12 @@ public sealed class CalendarDayHandler(AppDbContext db, ICalendarDayReadService 
             .Where(x => x.Id == id)
             .Select(x => new
             {
-                x.Id, x.Date, x.Name, x.AppliesToAll,
+                x.Id, x.Date, x.Name, x.AppliesToAll, x.ElectionType,
                 Users = x.Users.Select(u => new { u.UserId, u.User!.Name }).OrderBy(u => u.Name).ToList(),
             })
             .FirstAsync();
         return new DoublePayDayDto(d.Id, d.Date, d.Name, d.AppliesToAll,
-            d.Users.Select(u => new DoublePayDayUserDto(u.UserId, u.Name)).ToList());
+            d.Users.Select(u => new DoublePayDayUserDto(u.UserId, u.Name)).ToList(), d.ElectionType);
     }
 
     /// <summary>刪除加倍工資日（薪資即時重算、無月結快照，刪除後該月加倍工資即消失）</summary>
