@@ -40,9 +40,9 @@ public sealed class PaymentReminderService(
         logger.LogInformation("[PaymentReminder] batch={Batch} 撈到 {Count} 筆待提醒 installments（範圍 {From} ~ {To}, 提前 {Days} 天）",
             batchId, upcoming.Count, todayTaipei, toDate, daysBefore);
 
-        // 撈財務部全員（active + Department.Code 屬於 FinancialAndAbove）
+        // 撈財務管理部全員（active + Department.Code 屬於 PaymentReminderNotify；2026-12-24 起不含會計室 / 總監室）
         // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains
-        string[] financeDeptCodes = [.. DepartmentCodes.FinancialAndAbove];
+        string[] financeDeptCodes = [.. DepartmentCodes.PaymentReminderNotify];
         var financeUsers = await db.Users.AsNoTracking()
             .Include(u => u.Department)
             .Where(u => u.Status == "active"

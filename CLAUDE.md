@@ -366,7 +366,7 @@ Api/
 │   │                                    25 號是 12:00、其餘是 09:00，單一 cron 表達不出這種組合。
 │   │                                    **制度未切換時不推**（同仁還沒有排班功能可用）；**收件人與 26 號自動排班對象皆限持有 `shift-schedule:write` 者**（2026-11，外聘 / 不排班的負責人不收提醒、不被自動排班）
 │   ├── DisasterDayOffFunction.cs      # **颱風假公告抓取 TimerTrigger（2026-10-23）**：cron `DisasterDayOffCron`（`0 */10 * * * *`），抓人事行政總處 nds.html → `DisasterDayOffService.SyncAsync`（自動建立 / 通知持 `disaster-days:write` 者；HR 取消過的不重建、改照常不自動撤銷）
-│   └── PaymentReminderFunction.cs     # TimerTrigger：每日 09:00 Taipei 跑撥款日將屆提醒；cron 由 `PaymentReminderCron` 控制；提前天數讀 `SystemSetting.PaymentReminderDaysBefore`，推給財務體系部門全員
+│   └── PaymentReminderFunction.cs     # TimerTrigger：每日 09:00 Taipei 跑撥款日將屆提醒；cron 由 `PaymentReminderCron` 控制；提前天數讀 `SystemSetting.PaymentReminderDaysBefore`，推給**財務管理部**全員（2026-12-24 起不含會計室 / 總監室，`DepartmentCodes.PaymentReminderNotify`）
 ├── Routing/
 │   └── AppRouter.cs                   # C# 12 List Pattern 路由分派器
 ├── Handlers/                          # 25 個 Handler（業務邏輯）
@@ -647,7 +647,7 @@ Api/
 │   ├── IAttendanceReminderService.cs # 打卡提醒服務介面
 │   ├── AttendanceReminderService.cs  # 打卡提醒協調：時間窗判斷時點（非精確等值）、`batchStart` 冪等閘（一天一槽一次）、過濾對象、推播 LINE
 │   ├── IPaymentReminderService.cs    # 撥款提醒服務介面
-│   ├── PaymentReminderService.cs     # 撥款日將屆提醒：撈 4 種待撥 installments、過濾財務部、推 LINE+Email、寫 PaymentReminderLog（同日去重）
+│   ├── PaymentReminderService.cs     # 撥款日將屆提醒：撈 5 種待撥 installments、只推財務管理部、推 LINE+Email、寫 PaymentReminderLog（同日去重）
 │   ├── InstallmentValidator.cs       # 分期撥款共用驗證：序號連續 / SUM == 總額 / 已撥款列保護
 │   ├── InstallmentUpsertService.cs   # 分期撥款共用 upsert 核心（validate+diff，不 SaveChanges）；獨立 endpoint 與「財務核准當下原子寫入」共用；以 IInstallmentEntity 泛型化
 │   ├── AdvancePreReviewLinker.cs     # 預支↔預審單關聯（2026-10-23，static、不 SaveChanges）：ParseIds（`preReviewRequestIds`，key 不存在＝不變更）/ ValidateAsync（已核准 ＋ 預支申請人本人送出、不限專案）/ ReplaceRoundAsync（只換該批次）/ RemoveRoundAsync（追加批次駁回時由 RollbackAsync 呼叫）
