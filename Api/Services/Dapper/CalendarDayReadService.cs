@@ -38,7 +38,7 @@ public sealed class CalendarDayReadService(IDbConnection db) : ICalendarDayReadS
     public async Task<IEnumerable<DoublePayDayDto>> GetDoublePayDaysByYearAsync(int year)
     {
         const string sql = """
-            SELECT Id, Date, Name, AppliesToAll
+            SELECT Id, Date, Name, AppliesToAll, ElectionType
             FROM DoublePayDays
             WHERE Date >= DATEFROMPARTS(@Year, 1, 1) AND Date < DATEFROMPARTS(@Year + 1, 1, 1)
             ORDER BY Date;
@@ -60,10 +60,11 @@ public sealed class CalendarDayReadService(IDbConnection db) : ICalendarDayReadS
 
         return days.Select(d => new DoublePayDayDto(
             d.Id, d.Date, d.Name, d.AppliesToAll,
-            users.TryGetValue(d.Id, out var list) ? list : []));
+            users.TryGetValue(d.Id, out var list) ? list : [],
+            d.ElectionType));
     }
 
-    private sealed record DoublePayDayRow(int Id, DateTime Date, string Name, bool AppliesToAll);
+    private sealed record DoublePayDayRow(int Id, DateTime Date, string Name, bool AppliesToAll, string? ElectionType);
     private sealed record DoublePayDayUserRow(int DoublePayDayId, Guid UserId, string Name);
 
     /// <summary>計算日期範圍內的放假天數</summary>

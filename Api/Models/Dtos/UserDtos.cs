@@ -50,7 +50,9 @@ public sealed record UserDto(
     // 個人工作地縣市代碼（TaiwanCounties；null ＝ 沿用所屬部門）。天然災害停班（颱風假）依此套用
     string?   WorkCounty = null,
     // 薪資明細是否列出「加班費(免稅)」（User.OvertimePay）這一行；只影響顯示，金額仍計入實領
-    bool      ShowOvertimePay = true);
+    bool      ShowOvertimePay = true,
+    // 無中華民國投票權（外籍等）：加倍工資日一律不加發
+    bool      HasNoVotingRight = false);
 
 public sealed record CreateUserRequest(
     string    Name,

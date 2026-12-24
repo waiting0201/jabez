@@ -21,6 +21,9 @@ public class DoublePayDayConfiguration : IEntityTypeConfiguration<DoublePayDay>
                .HasMaxLength(50)
                .IsRequired();
 
+        builder.Property(d => d.ElectionType)
+               .HasMaxLength(20);
+
         // AppliesToAll：刻意不設 HasDefaultValue(true) —— bool 的 CLR 預設是 false，EF 會把 false 當「未設定」
         // 改用 DB 預設值，於是指定名單的列永遠存成 true。既有資料的回填寫在 migration 的 AddColumn defaultValue。
     }

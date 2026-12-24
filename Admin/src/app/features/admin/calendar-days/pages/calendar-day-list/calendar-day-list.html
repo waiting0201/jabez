@@ -82,6 +82,11 @@
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="fw-500">{{ d.date | date:'yyyy/MM/dd' }}（{{ getWeekdayLabel(d.date) }}）</span>
                     <span>{{ d.name }}</span>
+                    @if (d.electionType) {
+                      <span class="badge bg-secondary-subtle text-secondary">{{ electionTypeLabels[d.electionType] }}</span>
+                    } @else {
+                      <span class="badge bg-warning-subtle text-warning" title="2026-12 前建立的舊資料，不檢查年齡；編輯時須補選投票類型">未設定類型</span>
+                    }
                     @if (d.appliesToAll) {
                       <span class="badge bg-secondary-subtle text-secondary">全體員工</span>
                     } @else {
@@ -137,7 +142,19 @@
                        [min]="minDate" [max]="maxDate"
                        [disabled]="editingDoublePayId() !== null"
                        [ngModel]="newDoublePayDate()"
-                       (ngModelChange)="newDoublePayDate.set($event)">
+                       (ngModelChange)="onDoublePayDateChange($event)">
+              </div>
+              <div>
+                <label class="form-label small mb-1">投票類型</label>
+                <select class="form-select form-select-sm"
+                        [ngModel]="newDoublePayElectionType()"
+                        (ngModelChange)="onElectionTypeChange($event)">
+                  @if (newDoublePayElectionType() === '') {
+                    <option value="" disabled>請選擇</option>
+                  }
+                  <option value="election">選舉（年滿 20 歲）</option>
+                  <option value="referendum">公民投票（年滿 18 歲）</option>
+                </select>
               </div>
               <div class="w-full sm:w-auto sm:flex-1" style="max-width: 320px">
                 <label class="form-label small mb-1">名稱</label>
@@ -161,6 +178,10 @@
                          [checked]="!newDoublePayAll()" (change)="setDoublePayAll(false)">
                   <label class="form-check-label" for="dpScopeUsers">指定員工（地區性選舉 / 補選）</label>
                 </div>
+              </div>
+              <div class="text-secondary small mt-1">
+                系統會自動排除「無投票權」（員工管理勾選，如外籍人士）與投票日前一日未滿年齡（選舉 20 歲、公投 18 歲）的員工。
+                選舉與公投同日請選「公民投票」。
               </div>
             </div>
 
@@ -194,12 +215,21 @@
                 @if (pickerCandidates().length) {
                   <div class="flex flex-wrap gap-2">
                     @for (u of pickerCandidates(); track u.id) {
-                      <button type="button" class="btn btn-sm"
-                              [class.btn-primary]="isPicked(u.id)"
-                              [class.btn-outline-secondary]="!isPicked(u.id)"
-                              (click)="togglePicked(u.id)">
-                        {{ u.name }}
-                      </button>
+                      @if (ineligibleReason(u.id); as reason) {
+                        <button type="button" class="btn btn-sm btn-outline-secondary opacity-50"
+                                [title]="reason + '，不適用'"
+                                [disabled]="!isPicked(u.id)"
+                                (click)="togglePicked(u.id)">
+                          {{ u.name }}<span class="small ms-1">（{{ reason }}）</span>
+                        </button>
+                      } @else {
+                        <button type="button" class="btn btn-sm"
+                                [class.btn-primary]="isPicked(u.id)"
+                                [class.btn-outline-secondary]="!isPicked(u.id)"
+                                (click)="togglePicked(u.id)">
+                          {{ u.name }}
+                        </button>
+                      }
                     }
                   </div>
                 } @else {
@@ -212,8 +242,11 @@
                   @if (pickerSelected().length) {
                     <div class="flex flex-wrap gap-1 mt-1">
                       @for (u of pickerSelected(); track u.id) {
-                        <span class="badge bg-primary-subtle text-primary inline-flex items-center gap-1">
-                          {{ u.name }}
+                        <span class="badge inline-flex items-center gap-1"
+                              [class.bg-primary-subtle]="!u.reason" [class.text-primary]="!u.reason"
+                              [class.bg-danger-subtle]="!!u.reason" [class.text-danger]="!!u.reason"
+                              [title]="u.reason ? u.reason + '，請移除' : ''">
+                          {{ u.name }}@if (u.reason) {（{{ u.reason }}）}
                           <button type="button" class="border-0 bg-transparent p-0 leading-none text-primary"
                                   [attr.aria-label]="'移除 ' + u.name" title="移除"
                                   (click)="togglePicked(u.id)">×</button>

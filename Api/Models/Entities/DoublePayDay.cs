@@ -24,6 +24,11 @@ public class DoublePayDay
     public Guid? CreatedById { get; set; }
     /// <summary>true＝全體員工；false＝僅 <see cref="Users"/> 名單內的人。既有資料回填 true。</summary>
     public bool AppliesToAll { get; set; } = true;
+    /// <summary>
+    /// 投票類型（2026-12）：<c>election</c> 選舉（年滿 20 歲）/ <c>referendum</c> 公民投票（年滿 18 歲，選舉與公投同日亦選此項）。
+    /// null ＝ 2026-12 前建立的舊資料，不檢查年齡。判定見 <see cref="Jabez.Api.Common.VotingEligibility"/>。
+    /// </summary>
+    public string? ElectionType { get; set; }
 
     public ICollection<DoublePayDayUser> Users { get; set; } = new List<DoublePayDayUser>();
 }

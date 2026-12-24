@@ -1,7 +1,9 @@
 import {Component, OnInit, inject, signal, computed} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {CalendarDayService} from '../../services/calendar-day.service';
-import {CalendarDay, DeptLookupRow, DoublePayDay, UserLookupRow} from '../../models/calendar-day.model';
+import {
+  CalendarDay, DeptLookupRow, DoublePayDay, ELECTION_TYPE_LABELS, ElectionType, UserLookupRow,
+} from '../../models/calendar-day.model';
 import {ToastrService} from 'ngx-toastr';
 import {DatePipe} from '@angular/common';
 import {AuthService} from '@core/auth/services/auth.service';
@@ -61,7 +63,14 @@ export class CalendarDayList implements OnInit {
   /** 適用對象：true＝全體員工；false＝指定員工（地區性選舉 / 補選） */
   newDoublePayAll = signal<boolean>(true);
   newDoublePayUserIds = signal<string[]>([]);
+  /** 投票類型（決定年齡門檻）；'' ＝ 尚未選（編輯舊資料時） */
+  newDoublePayElectionType = signal<ElectionType | ''>('election');
   savingDoublePay = signal<boolean>(false);
+  readonly electionTypeLabels = ELECTION_TYPE_LABELS;
+
+  /** 該投票日不具投票權的員工 → 原因（無投票權 / 未滿 N 歲），挑選區據此反灰 */
+  ineligible = signal<Map<string, string>>(new Map());
+  private ineligibleSeq = 0;
 
   /** 展開人名清單的加倍工資日 id */
   expandedDoublePayId = signal<number | null>(null);
@@ -83,12 +92,14 @@ export class CalendarDayList implements OnInit {
       && (!q || u.name.includes(q)));
   });
 
-  /** 已選員工（含已離職、不在候選清單者，名稱取自 lookup 或編輯中那筆的回傳） */
+  /** 已選員工（含已離職、不在候選清單者，名稱取自 lookup 或編輯中那筆的回傳）；reason 非 null＝不具投票權、儲存會被擋 */
   private editingUserNames = new Map<string, string>();
   readonly pickerSelected = computed(() => {
     const names = new Map(this.pickerUsers().map(u => [u.id, u.name]));
+    const ineligible = this.ineligible();
     return this.newDoublePayUserIds().map(id => ({
       id, name: names.get(id) ?? this.editingUserNames.get(id) ?? '（未知員工）',
+      reason: ineligible.get(id) ?? null,
     }));
   });
 
@@ -152,6 +163,33 @@ export class CalendarDayList implements OnInit {
   setDoublePayAll(all: boolean): void {
     this.newDoublePayAll.set(all);
     if (!all) this.loadPicker();
+    this.refreshIneligible();
+  }
+
+  onDoublePayDateChange(date: string): void {
+    this.newDoublePayDate.set(date);
+    this.refreshIneligible();
+  }
+
+  onElectionTypeChange(type: ElectionType | ''): void {
+    this.newDoublePayElectionType.set(type);
+    this.refreshIneligible();
+  }
+
+  /** 依日期 + 投票類型重查不具投票權名單（只在「指定員工」時需要；後回先到以序號丟棄舊回應） */
+  private refreshIneligible(): void {
+    const seq = ++this.ineligibleSeq;
+    const date = this.newDoublePayDate();
+    const type = this.newDoublePayElectionType();
+    if (this.newDoublePayAll() || !date || !type) { this.ineligible.set(new Map()); return; }
+    this.svc.getDoublePayIneligible(date, type).subscribe({
+      next: list => { if (seq === this.ineligibleSeq) this.ineligible.set(new Map(list.map(x => [x.userId, x.reason]))); },
+      error: () => { if (seq === this.ineligibleSeq) this.ineligible.set(new Map()); },
+    });
+  }
+
+  ineligibleReason(userId: string): string | null {
+    return this.ineligible().get(userId) ?? null;
   }
 
   private loadPicker(): void {
@@ -172,13 +210,15 @@ export class CalendarDayList implements OnInit {
   }
 
   togglePicked(userId: string): void {
+    // 不具投票權者只能移除、不能加入
+    if (!this.isPicked(userId) && this.ineligibleReason(userId)) return;
     this.newDoublePayUserIds.update(ids =>
       ids.includes(userId) ? ids.filter(x => x !== userId) : [...ids, userId]);
   }
 
-  /** 把目前篩選出的候選人全部加入名單 */
+  /** 把目前篩選出的候選人全部加入名單（略過不具投票權者） */
   pickAllCandidates(): void {
-    const add = this.pickerCandidates().map(u => u.id);
+    const add = this.pickerCandidates().filter(u => !this.ineligibleReason(u.id)).map(u => u.id);
     this.newDoublePayUserIds.update(ids => [...new Set([...ids, ...add])]);
   }
 
@@ -189,6 +229,7 @@ export class CalendarDayList implements OnInit {
     this.newDoublePayName.set(day.name);
     this.editingUserNames = new Map(day.users.map(u => [u.userId, u.name]));
     this.newDoublePayUserIds.set(day.users.map(u => u.userId));
+    this.newDoublePayElectionType.set(day.electionType ?? '');
     this.setDoublePayAll(day.appliesToAll);
   }
 
@@ -199,6 +240,9 @@ export class CalendarDayList implements OnInit {
     this.newDoublePayName.set('');
     this.newDoublePayAll.set(true);
     this.newDoublePayUserIds.set([]);
+    this.newDoublePayElectionType.set('election');
+    this.ineligibleSeq++;
+    this.ineligible.set(new Map());
     this.editingUserNames = new Map();
     this.pickerDeptId.set(null);
     this.pickerSearch.set('');
@@ -211,15 +255,17 @@ export class CalendarDayList implements OnInit {
     const name = this.newDoublePayName().trim();
     const appliesToAll = this.newDoublePayAll();
     const userIds = appliesToAll ? [] : this.newDoublePayUserIds();
+    const electionType = this.newDoublePayElectionType();
     if (!date) { this.toastr.warning('請選擇日期'); return; }
     if (!name) { this.toastr.warning('請填寫名稱'); return; }
+    if (!electionType) { this.toastr.warning('請選擇投票類型'); return; }
     if (!appliesToAll && userIds.length === 0) { this.toastr.warning('請至少勾選一位適用員工'); return; }
     if (this.savingDoublePay()) return;
 
     this.savingDoublePay.set(true);
     const req$ = editId === null
-      ? this.svc.createDoublePayDay({date, name, appliesToAll, userIds})
-      : this.svc.updateDoublePayDay(editId, {name, appliesToAll, userIds});
+      ? this.svc.createDoublePayDay({date, name, appliesToAll, userIds, electionType})
+      : this.svc.updateDoublePayDay(editId, {name, appliesToAll, userIds, electionType});
     req$.subscribe({
       next: () => {
         this.toastr.success(editId === null ? '已新增加倍工資日' : '已儲存加倍工資日');

@@ -139,10 +139,18 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
                 -- ⚠ 刻意不收加班單：休假日加班者照一般休假日計酬、不加發日薪（休假日上下班卡鎖定，
                 --   只會有加班卡，ClockInTime 為空，故不會被這段算進來）。不套切換日條件（舊制同樣成立）。
                 -- 適用對象（2026-12）：AppliesToAll = 0 時只算名單內的人（地區性選舉 / 補選僅設籍選區者有投票權）。
+                -- 投票資格（2026-12，單一真相 Common/VotingEligibility）：無投票權（外籍等）一律排除；
+                -- 年齡算至投票日前一日（Birthday < 投票日 − N 年），ElectionType NULL（舊資料）不檢查、生日未填視為符合。
                 SELECT a.UserId, CAST(a.RecordDate AS date)
                 FROM AttendanceRecords a
                 JOIN DoublePayDays p ON p.Date = CAST(a.RecordDate AS date)
+                JOIN Users u ON u.Id = a.UserId
                 WHERE a.ClockInTime IS NOT NULL
+                  AND u.HasNoVotingRight = 0
+                  AND (p.ElectionType IS NULL OR u.Birthday IS NULL
+                       OR u.Birthday < DATEADD(year,
+                            -(CASE p.ElectionType WHEN @ReferendumType THEN @ReferendumMinAge ELSE @ElectionMinAge END),
+                            p.Date))
                   AND (p.AppliesToAll = 1
                        OR EXISTS (SELECT 1 FROM DoublePayDayUsers du
                                   WHERE du.DoublePayDayId = p.Id AND du.UserId = a.UserId))
@@ -277,6 +285,9 @@ public sealed class PayrollReadService(IDbConnection db, IDisasterPayrollService
                 PrevMonthFirstDay = prevMonthFirstDay,
                 CurrMonthFirstDay = firstDay,
                 EmployeeId        = employeeId,
+                ReferendumType    = VotingEligibility.Referendum,
+                ReferendumMinAge  = VotingEligibility.ReferendumMinAge,
+                ElectionMinAge    = VotingEligibility.ElectionMinAge,
             }))
             .ToDictionary(r => (Guid)r.EmployeeId, r => (int)r.Days);
         // 到期未休完的補休 lot（上月到期者，於本月薪資結算）

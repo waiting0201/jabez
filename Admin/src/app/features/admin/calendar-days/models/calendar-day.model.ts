@@ -39,6 +39,21 @@ export interface DoublePayDay {
   name: string;
   appliesToAll: boolean;
   users: DoublePayDayUser[];
+  /** election 選舉（年滿 20 歲）/ referendum 公民投票（年滿 18 歲）；null＝2026-12 前的舊資料，不檢查年齡 */
+  electionType: ElectionType | null;
+}
+
+export type ElectionType = 'election' | 'referendum';
+
+export const ELECTION_TYPE_LABELS: Record<ElectionType, string> = {
+  election:   '選舉',
+  referendum: '公民投票',
+};
+
+/** 該投票日不具投票權的員工（無投票權 / 未滿 N 歲），挑選畫面據此反灰 */
+export interface DoublePayIneligibleUser {
+  userId: string;
+  reason: string;
 }
 
 export interface DoublePayDayUser {
@@ -51,6 +66,7 @@ export interface DoublePayDayCreateDto {
   name: string;
   appliesToAll: boolean;
   userIds: string[];   // appliesToAll = false 時至少 1 人
+  electionType: ElectionType;
 }
 
 /** 修改名稱與適用對象（日期不可改）；名單整批替換 */
@@ -58,6 +74,7 @@ export interface DoublePayDayUpdateDto {
   name: string;
   appliesToAll: boolean;
   userIds: string[];
+  electionType: ElectionType;
 }
 
 /** 加倍工資日挑選員工用（/departments/lookup、/users/lookup 輕量端點） */

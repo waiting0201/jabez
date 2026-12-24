@@ -4,7 +4,7 @@ import {Observable} from 'rxjs';
 import {
   CalendarDay, CalendarDayCreateDto, CalendarDayUpdateDto, CalendarImportResult,
   DoublePayDay, DoublePayDayCreateDto, DoublePayDayUpdateDto,
-  DeptLookupRow, UserLookupRow,
+  DeptLookupRow, UserLookupRow, DoublePayIneligibleUser, ElectionType,
 } from '../models/calendar-day.model';
 import {environment} from '@/environments/environment';
 
@@ -46,6 +46,11 @@ export class CalendarDayService {
   /** 新增加倍工資日 */
   createDoublePayDay(data: DoublePayDayCreateDto): Observable<DoublePayDay> {
     return this.http.post<DoublePayDay>(`${this.base}/double-pay`, data);
+  }
+
+  /** 該投票日不具投票權的員工（無投票權 / 未滿年齡），只回原因不回生日 */
+  getDoublePayIneligible(date: string, electionType: ElectionType): Observable<DoublePayIneligibleUser[]> {
+    return this.http.get<DoublePayIneligibleUser[]>(`${this.base}/double-pay/ineligible`, {params: {date, electionType}});
   }
 
   /** 修改加倍工資日的名稱與適用對象 */

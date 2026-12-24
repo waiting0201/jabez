@@ -191,6 +191,8 @@ export class UserForm implements OnInit {
     sendPaySlip:   [false],
     compensatoryOpeningHours: [null as number | null],
     isShiftWorker: [false],
+    // 無中華民國投票權（外籍等）：加倍工資日（選舉 / 公投投票日）一律不加發
+    hasNoVotingRight: [false],
     workCounty:    ['' as string],
     // 自訂上下班時段（賣店等）：勾選才送出兩個時刻，後端未勾選一律寫 null
     hasCustomWorkHours:  [false],
@@ -292,6 +294,11 @@ export class UserForm implements OnInit {
         this.ownSalaryLocked.set(true);
         SALARY_CONTROLS.forEach(n => this.form.get(n)!.disable({emitEvent: false}));
       }
+      // 無投票權影響加倍工資日是否加發，非 Superadmin 不可改自己的（後端 EnsureSelfEditAllowed 同一道 gate）；
+      // disabled 控制項不在 form.value，故不會送出
+      if (this.authService.currentUser()?.id === this.userId && !this.authService.isSuperAdmin()) {
+        this.form.get('hasNoVotingRight')!.disable({emitEvent: false});
+      }
       this.userService.getAnnualLeave(this.userId).subscribe({
         next: q => this.annualLeave.set(q),
         error: () => this.annualLeave.set(null),
@@ -313,6 +320,7 @@ export class UserForm implements OnInit {
           sendPaySlip:   user.sendPaySlip ?? false,
           compensatoryOpeningHours: user.compensatoryOpeningHours ?? null,
           isShiftWorker: user.isShiftWorker ?? false,
+          hasNoVotingRight: user.hasNoVotingRight ?? false,
           workCounty:    user.workCounty ?? '',
           hasCustomWorkHours:  !!user.customWorkStartTime && !!user.customWorkEndTime,
           customWorkStartTime: user.customWorkStartTime ?? '',
