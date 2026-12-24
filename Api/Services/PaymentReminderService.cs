@@ -42,11 +42,14 @@ public sealed class PaymentReminderService(
 
         // 撈財務管理部全員（active + Department.Code 屬於 PaymentReminderNotify；2026-12-24 起不含會計室 / 總監室）
         // 先轉陣列：EF Core 無法轉譯 IReadOnlySet.Contains
+        // 另排除個人名單 PaymentReminderExcludedUserIds（2026-12-24，依客戶要求拿掉 Charles）
         string[] financeDeptCodes = [.. DepartmentCodes.PaymentReminderNotify];
+        Guid[] excludedUserIds    = [.. DepartmentCodes.PaymentReminderExcludedUserIds];
         var financeUsers = await db.Users.AsNoTracking()
             .Include(u => u.Department)
             .Where(u => u.Status == "active"
                      && !u.IsSuperAdmin
+                     && !excludedUserIds.Contains(u.Id)
                      && u.Department != null
                      && u.Department.Code != null
                      && financeDeptCodes.Contains(u.Department.Code))
