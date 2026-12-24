@@ -119,7 +119,7 @@
 | 6 | `NotifyFinanceDeptAsync` | `[可撥款] {label} #{id} 已核准 — {申請人}` | **財務管理部 + 會計室**在職全員（`DepartmentCodes.PaymentApprovedNotify`，2026-09 擴充會計室） | 請款 / 預支 / 出差預支 / 出差請款 / **預支沖銷（限有超支差額者：已排差額分期，或核准當下 `RefundDue > 0`）** 最終核准後 | `ApprovalTaskHandler.cs:1295, 1340`（兩處最終核准分支，受 `ShouldNotifyFinanceAsync` 守衛） |
 | 7 | `NotifyFinanceRefundAsync` | `[需匯款] 預支申請 #{id} 沖銷超額 — 差額 {金額} 元` | 財務管理部全員（`DepartmentCodes.FinanceStep`） | 預支沖銷核准且金額超過預支金額 | `ApprovalTaskHandler.CloseAdvanceRequestAsync` |
 | 8 | `NotifyFinanceTravelRefundAsync` | `[需匯款] 出差申請 #{id} 沖銷超額 — 差額 {金額} 元` | 財務管理部全員（`DepartmentCodes.FinanceStep`） | 出差沖銷核准且金額超過出差金額 | `ApprovalTaskHandler.CloseTravelRequestAsync` |
-| 9 | `NotifyFinanceUpcomingPaymentsAsync` | `[撥款提醒] 您有 N 筆預計撥款日將屆` | 財務體系部門（`DepartmentCodes.FinancialAndAbove`，含會計室 / 總監室）全員 | 每日 09:00 (Taipei) TimerTrigger 自動跑，或 Superadmin 手動觸發；來源為 **5 種** installments（2026-09 納入預支沖銷差額） | `PaymentReminderService` + `PaymentReminderFunction` |
+| 9 | `NotifyFinanceUpcomingPaymentsAsync` | `[撥款提醒] 您有 N 筆預計撥款日將屆` | **財務管理部**全員（`DepartmentCodes.PaymentReminderNotify`；2026-12-24 起不含會計室 / 總監室，原為 `FinancialAndAbove`） | 每日 09:00 (Taipei) TimerTrigger 自動跑，或 Superadmin 手動觸發；來源為 **5 種** installments（2026-09 納入預支沖銷差額） | `PaymentReminderService` + `PaymentReminderFunction` |
 
 > ⚠️ **收件人一律用 `DepartmentCodes.*` 集合比對部門 Code，禁止硬編碼字串**（`#6/#7/#8` 用窄集合 `FinanceStep` = 財務管理部；`#9` 用廣集合 `FinancialAndAbove`）。
 > 2026-08 修正：這 3 支原本寫死 `d.Code == "FIN"` 撈單一部門，組織改制後 Code 變 `Financial Management Department`，查無部門即 `return`，**通知靜默不送，只留一行 warning log**。詳見 [approval-flow.md 財務撥款步驟判定](approval-flow.md)。

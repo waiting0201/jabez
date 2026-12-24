@@ -430,6 +430,19 @@ public static class DepartmentCodes
         };
 
     /// <summary>
+    /// 每日「撥款日將屆」提醒的收件部門（2026-12-24 收斂）：僅財務管理部（舊短碼 + 改制後英文全名）。
+    /// 原沿用 <see cref="FinancialAndAbove"/>，連會計室與總監室也每天收到；依客戶要求拿掉，
+    /// 實際排撥款的只有財務管理部。純通知用途，與寫入型的 <see cref="FinanceStep"/> 同範圍但刻意分開，
+    /// 日後要單獨調整收件人時不會牽動撥款權限。
+    /// </summary>
+    public static readonly IReadOnlySet<string> PaymentReminderNotify =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Finance,
+            FinanceEn,
+        };
+
+    /// <summary>
     /// 指定審核者「部門最高層級自動略過」限定部門（2026-07 新增）：
     /// 僅當第一個指定審核步驟（先選部門模式）選的部門屬於此集合時，
     /// 首位指定人若為該部門職稱最高者，才會自動略過其後的指定審核步驟；其餘部門一律不抑制。
