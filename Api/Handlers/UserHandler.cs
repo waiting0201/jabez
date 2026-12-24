@@ -780,6 +780,12 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             await db.ApprovalRecords.Where(r => r.ReviewedById == guid).ExecuteDeleteAsync();
             await db.TravelRequestParticipants.Where(p => p.UserId == guid).ExecuteDeleteAsync();
             await db.DoublePayDayUsers.Where(u => u.UserId == guid).ExecuteDeleteAsync();
+            // 四週彈性工時（2026-09 起）的個人資料：排班、活動日預定人力、補休 lot（CompensatoryUsages 隨 lot Cascade）。
+            // 2026-12 補上 —— 漏清時只要該員排過班就刪不掉（FK_ShiftScheduleDays_Users_UserId），回 500。
+            await db.ShiftScheduleDays.Where(d => d.UserId == guid).ExecuteDeleteAsync();
+            await db.ShiftScheduleMonths.Where(m => m.UserId == guid).ExecuteDeleteAsync();
+            await db.ActivityDayAssignees.Where(a => a.UserId == guid).ExecuteDeleteAsync();
+            await db.CompensatoryLots.Where(l => l.UserId == guid).ExecuteDeleteAsync();
             await db.AttendanceReminderLogs.Where(l => l.UserId == guid).ExecuteDeleteAsync();
             await db.PaymentReminderLogs.Where(l => l.FinanceUserId == guid).ExecuteDeleteAsync();
 
@@ -850,6 +856,14 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.PaidByUserId, (Guid?)null));
             await db.WriteOffItems.Where(x => x.CheckPaidById == guid)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.CheckPaidById, (Guid?)null));
+
+            // 2026-12 補上（原本漏清）：預審審核者、追加預支批次的建立者 / 送簽前審核者快照
+            await db.PreReviewRequests.Where(x => x.ReviewedById == guid)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewedById, (Guid?)null));
+            await db.AdvanceRequestSupplements.Where(x => x.CreatedById == guid)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedById, (Guid?)null));
+            await db.AdvanceRequestSupplements.Where(x => x.PrevReviewedById == guid)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.PrevReviewedById, (Guid?)null));
 
             db.Users.Remove(user);
             await db.SaveChangesAsync();

@@ -840,6 +840,10 @@ builder.HasIndex(e => new { e.UserId, e.Order });  // 子表常需依 UserId 撈
 
 > 用 `sys.foreign_keys` 查 `delete_referential_action_desc` 可列出全部引用。**新增任何指向某主檔的 `NoAction` 外鍵時，必須同步補進該主檔 Delete 的清洗清單**，否則日後刪不掉主檔。
 >
+> ⚠ **2026-12 事故**：四週彈性工時的 `ShiftScheduleDays` / `ShiftScheduleMonths` / `ActivityDayAssignees` / `CompensatoryLots`（皆刪列）與 `PreReviewRequests.ReviewedById`、`AdvanceRequestSupplements.CreatedById / PrevReviewedById`（皆設 NULL）漏進清洗清單，
+> 只要員工排過班，刪除帳號就回 500（`FK_ShiftScheduleDays_Users_UserId`）。盤點時**不要只查本機 DB**（本機庫可能落後 migration、看不到新表），
+> 改用 `dotnet ef dbcontext script` 產生完整 schema，找 `REFERENCES [Users]` 且無 `ON DELETE` 的外鍵，再與 `UserHandler.DeleteAsync` 比對。
+>
 > **兩個 FK 的關聯子表一律「一 Cascade + 一 NoAction」**：子表若同時指向父表與另一主檔（如 `ApprovalStepException` → ApprovalStep + Users、`ApprovalStepDesignatedJobTitle` → ApprovalStep + JobTitles、`OvertimeRequestProject` → OvertimeRequests + Projects），兩邊都設 Cascade 會撞 SQL Server 1785 multiple cascade paths，且錯誤發生在 migration 套用當下（API 啟動即失敗）。慣例是父表 Cascade、第二個主檔 NoAction + 在該主檔的 `DeleteAsync` 處理。
 >
 > 第二主檔的處理有**兩種形式，依「清空是否無損」決定**：
