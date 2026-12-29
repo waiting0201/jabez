@@ -178,7 +178,7 @@
 
 | Method | Path | 說明 |
 |--------|------|------|
-| GET | `/travel-write-off-requests/available-travels` | 可沖銷的出差預支申請清單（已核准，或簽核中但財務已通過；後者 `pendingApproval=true`，2026-12-21） |
+| GET | `/travel-write-off-requests/available-travels` | 可沖銷的出差預支申請清單（已核准，或簽核中但財務已通過；後者 `pendingApproval=true`，2026-12-21）；**不含假日執行活動**（`IsHolidayTravel`，2026-12-29，建立沖銷時亦擋下） |
 | GET/POST | `/travel-write-off-requests` | 出差預支沖銷申請列表 / 新增（預設 draft） |
 | GET/PUT/PATCH/DELETE | `/travel-write-off-requests/{id}` | 出差預支沖銷申請 CRUD |
 | PATCH | `/travel-write-off-requests/{id}/submit` | 送出出差預支沖銷申請（draft → pending） |

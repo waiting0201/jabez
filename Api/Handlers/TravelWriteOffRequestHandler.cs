@@ -60,6 +60,8 @@ public sealed class TravelWriteOffRequestHandler(
             .Include(t => t.Project)
             .WhereWriteOffable(db)
             .Where(t => !t.IsClosed
+                     // 假日執行活動共用 TravelRequests 表但不走沖銷（無預支金額），不列入
+                     && !t.IsHolidayTravel
                      && (isSuperAdmin || t.EmployeeId == userId)
                      // 專案已過關帳時間→ 不列入可沖銷清單（Common/ProjectAccountingClose）
                      && (t.Project == null || t.Project.AccountingCloseDate == null || t.Project.AccountingCloseDate >= nowMinute))
@@ -145,6 +147,9 @@ public sealed class TravelWriteOffRequestHandler(
             .FirstOrDefaultAsync(x => x.Id == travelRequestId
                 && (submitter != null && submitter.IsSuperAdmin || x.EmployeeId == submittedById))
             ?? throw AppException.NotFound("TravelRequest");
+
+        if (tr.IsHolidayTravel)
+            throw AppException.BadRequest("假日執行活動不需沖銷，請選擇出差預支申請。");
 
         await WriteOffParentGate.EnsureTravelWriteOffableAsync(db, tr.Id);
         await ProjectAccountingClose.EnsureOpenAsync(db, tr.ProjectId);   // 專案取自母出差單
