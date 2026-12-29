@@ -31,6 +31,8 @@ export interface TodayAttendance {
   canOvertimeWithoutClockOut: boolean;
   /** 該日已被標記為出差（供打卡頁勾選框帶回既有狀態） */
   isBusinessTrip: boolean;
+  /** 該日已填的出差地（供打卡頁輸入框帶回既有值） */
+  businessTripLocation?: string | null;
 
   // ── 四週彈性工時（切換日之前一律為預設值，前端據此維持舊行為）──────────
   /** 新制是否已對今日生效。false 時不顯示確認對話框、不判早退逾時 */
@@ -110,6 +112,8 @@ export interface ClockActionRequest {
   overtimeRequestId?: number;
   /** 本次打卡為出差：後端以此值覆寫當日紀錄的 isBusinessTrip */
   isBusinessTrip?: boolean;
+  /** 出差地（勾出差時必填、才送；未帶＝後端沿用當日既有值，皆空回 400） */
+  businessTripLocation?: string;
   /** 上班打卡的遲到原因／下班打卡的早退・逾時原因。遲到／早退／逾時時為必填（出差亦同），後端會擋 */
   reason?: string | null;
   /** 瀏覽器回報的定位精度（公尺），僅供稽核 */

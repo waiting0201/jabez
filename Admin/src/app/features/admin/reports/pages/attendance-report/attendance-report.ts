@@ -69,6 +69,8 @@ export interface AttendanceRecordRow {
   missingClockOutResolved: boolean;
   /** 該日打卡時勾選為出差 */
   isBusinessTrip: boolean;
+  /** 出差地（本人打卡時填寫，勾出差必填）；顯示於日期欄「出差」badge 下方供主管判斷 */
+  businessTripLocation: string;
   /** 管理者填寫的備註；「未打下班卡」的列視為 HR 填寫的原因，顯示於下班欄下方 */
   remark: string;
   /** 遲到 / 早退（四週彈性工時切換後由後端於打卡時判定，出差當日恆 false） */
@@ -371,6 +373,7 @@ export class AttendanceReport implements OnInit {
             isMissingClockOut: this.isMissingClockOut(r),
             missingClockOutResolved: !!(r.remark ?? '').trim(),
             isBusinessTrip: !!r.isBusinessTrip,
+            businessTripLocation: r.businessTripLocation ?? '',
             remark: r.remark ?? '',
             isLate: !!r.isLate,
             isEarlyLeave: !!r.isEarlyLeave,
@@ -797,7 +800,7 @@ export class AttendanceReport implements OnInit {
             r.rowKind === 'disaster' ? '颱風假（未打卡，天然災害停班）' : '',
             this.disasterLabel(r),
             (!r.clockInTime && r.expectedStart && r.rowKind === 'clock') ? '未打上班卡' : '',
-            r.isBusinessTrip ? '出差' : '',
+            r.isBusinessTrip ? (r.businessTripLocation ? `出差（${r.businessTripLocation}）` : '出差') : '',
             ...(() => {
               const ex = this.mapOvertimeExcess(r);
               if (!ex) return [];

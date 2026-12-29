@@ -27,6 +27,9 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
         builder.Property(a => a.IsBusinessTrip)
                .HasDefaultValue(false);
 
+        builder.Property(a => a.BusinessTripLocation)
+               .HasMaxLength(100);
+
         builder.Property(a => a.Remark)
                .HasMaxLength(500);
 

@@ -66,6 +66,10 @@ export class Dashboard implements OnInit, OnDestroy {
    * 初始值由 /attendances/today 帶回，故已標記出差的當日再次打卡不會被誤清。
    */
   isBusinessTrip = signal(false);
+  /** 出差地（勾出差時必填，2026-12-29）；初始值同樣由 /attendances/today 帶回 */
+  businessTripLocation = signal('');
+  /** 按下打卡時出差地仍空白 → 輸入框標紅（使用者開始輸入即恢復） */
+  businessTripLocationInvalid = signal(false);
 
   /** GPS state */
   gpsStatus = signal<'idle' | 'locating' | 'success' | 'failed'>('idle');
@@ -296,6 +300,7 @@ export class Dashboard implements OnInit, OnDestroy {
 
   /** 點擊加班開始 → 先顯示選擇器 */
   onOvertimeStartClick() {
+    if (!this.ensureBusinessTripLocation()) return;
     if (this.approvedRequests().length === 0) return;
     if (!this.selectedOvertimeId()) {
       this.selectedOvertimeId.set(this.approvedRequests()[0].id);
@@ -318,7 +323,20 @@ export class Dashboard implements OnInit, OnDestroy {
    * 時先跳對話框填遲到原因（出差亦同）；未遲到直接打卡（不增加一般情況的操作步驟）。
    * 舊制（尚未切換）一律直接打卡。
    */
+  /**
+   * 勾出差時出差地必填（後端同樣擋，這裡先擋是為了不讓使用者填完確認 / 下班視窗才被退回）。
+   * 四個打卡入口與 performAction 皆先呼叫。
+   */
+  private ensureBusinessTripLocation(): boolean {
+    if (!this.isBusinessTrip() || this.businessTripLocation().trim()) return true;
+    this.businessTripLocationInvalid.set(true);
+    this.showToast('已勾選出差，請填寫出差地', 'warning');
+    document.getElementById('businessTripLocation')?.focus();
+    return false;
+  }
+
   async confirmAndClockIn(): Promise<void> {
+    if (!this.ensureBusinessTripLocation()) return;
     const r = this.todayRecord();
     const lateAfter = r?.flexibleEnabled && r.lateAfter ? new Date(r.lateAfter) : null;
     const now = new Date();
@@ -359,6 +377,7 @@ export class Dashboard implements OnInit, OnDestroy {
    * 專案工時尚未上線（`projectAllocationRequired = false`）時走上線前的流程 {@link legacyConfirmAndClockOut}。
    */
   async confirmAndClockOut(): Promise<void> {
+    if (!this.ensureBusinessTripLocation()) return;
     const r = this.todayRecord();
     if (!r?.projectAllocationRequired) {
       await this.legacyConfirmAndClockOut();
@@ -511,6 +530,7 @@ export class Dashboard implements OnInit, OnDestroy {
    */
   async performAction(type: ClockActionType, reason: string | null = null, allocations: ProjectAllocationInput[] | null = null): Promise<boolean> {
     if (this.loading()) return false;
+    if (!this.ensureBusinessTripLocation()) return false;
     const label = Dashboard.PUNCH_LABELS[type];
     this.loading.set(true);
     this.gpsStatus.set('locating');
@@ -541,6 +561,7 @@ export class Dashboard implements OnInit, OnDestroy {
         accuracy: coords.accuracy,
         overtimeRequestId: type === 'overtime-start' ? (this.selectedOvertimeId() ?? undefined) : undefined,
         isBusinessTrip: this.isBusinessTrip(),
+        businessTripLocation: this.isBusinessTrip() ? this.businessTripLocation().trim() : undefined,
         reason: type === 'clock-in' || type === 'clock-out' ? reason : undefined,
         challengeToken: challenge.token,
         turnstileToken: turnstileToken ?? undefined,
@@ -574,6 +595,7 @@ export class Dashboard implements OnInit, OnDestroy {
   private applyTodayRecord(record: TodayAttendance) {
     this.todayRecord.set(record);
     this.isBusinessTrip.set(!!record.isBusinessTrip);
+    this.businessTripLocation.set(record.businessTripLocation ?? '');
   }
 
   showToast(message: string, type: 'success' | 'warning' | 'error') {
