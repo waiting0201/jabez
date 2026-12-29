@@ -4986,6 +4986,30 @@ namespace Jabez.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Jabez.Api.Models.Entities.ProjectAssistant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProjectId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ProjectAssistants");
+                });
+
             modelBuilder.Entity("Jabez.Api.Models.Entities.ProjectPaymentSchedule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9122,6 +9146,25 @@ namespace Jabez.Api.Data.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("Jabez.Api.Models.Entities.ProjectAssistant", b =>
+                {
+                    b.HasOne("Jabez.Api.Models.Entities.Project", "Project")
+                        .WithMany("Assistants")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Jabez.Api.Models.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Jabez.Api.Models.Entities.ProjectPaymentSchedule", b =>
                 {
                     b.HasOne("Jabez.Api.Models.Entities.Project", "Project")
@@ -9735,6 +9778,8 @@ namespace Jabez.Api.Data.Migrations
             modelBuilder.Entity("Jabez.Api.Models.Entities.Project", b =>
                 {
                     b.Navigation("AdvanceRequests");
+
+                    b.Navigation("Assistants");
 
                     b.Navigation("PaymentRequests");
 

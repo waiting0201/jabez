@@ -70,6 +70,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DoublePayDay>               DoublePayDays              { get; set; }
     public DbSet<DoublePayDayUser>           DoublePayDayUsers          { get; set; }
 
+    // 專案的它部門協助同仁（原部門可見性之外額外可見）
+    public DbSet<ProjectAssistant>           ProjectAssistants          { get; set; }
+
     // 四週彈性工時：個人排班 + 主管活動日
     public DbSet<ShiftScheduleDay>           ShiftScheduleDays          { get; set; }
     public DbSet<ShiftScheduleMonth>         ShiftScheduleMonths        { get; set; }

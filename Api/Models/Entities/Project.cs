@@ -25,4 +25,6 @@ public class Project
     public ICollection<PaymentRequest>         PaymentRequests  { get; set; } = [];
     public ICollection<AdvanceRequest>         AdvanceRequests  { get; set; } = [];
     public ICollection<ProjectPaymentSchedule> PaymentSchedules { get; set; } = [];
+    /// <summary>它部門協助同仁：原部門可見性之外額外可見此專案者</summary>
+    public ICollection<ProjectAssistant>       Assistants       { get; set; } = [];
 }

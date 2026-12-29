@@ -783,6 +783,7 @@ public sealed class UserHandler(AppDbContext db, IUserReadService reader, IEmail
             await db.ApprovalRecords.Where(r => r.ReviewedById == guid).ExecuteDeleteAsync();
             await db.TravelRequestParticipants.Where(p => p.UserId == guid).ExecuteDeleteAsync();
             await db.DoublePayDayUsers.Where(u => u.UserId == guid).ExecuteDeleteAsync();
+            await db.ProjectAssistants.Where(a => a.UserId == guid).ExecuteDeleteAsync();
             // 四週彈性工時（2026-09 起）的個人資料：排班、活動日預定人力、補休 lot（CompensatoryUsages 隨 lot Cascade）。
             // 2026-12 補上 —— 漏清時只要該員排過班就刪不掉（FK_ShiftScheduleDays_Users_UserId），回 500。
             await db.ShiftScheduleDays.Where(d => d.UserId == guid).ExecuteDeleteAsync();

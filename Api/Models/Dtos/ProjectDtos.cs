@@ -16,7 +16,15 @@ public sealed record ProjectDto(
     string?  GoogleDriveUrl,
     DateTime CreatedAt,
     IReadOnlyList<ProjectPaymentScheduleDto> PaymentSchedules,
-    DateTime? AccountingCloseDate = null);  // 關帳時間（到分）：過後帳務類申請不可選（見 Common/ProjectAccountingClose）
+    DateTime? AccountingCloseDate = null,   // 關帳時間（到分）：過後帳務類申請不可選（見 Common/ProjectAccountingClose）
+    IReadOnlyList<ProjectAssistantDto>? Assistants = null);  // 它部門協助同仁（僅單筆詳情帶回，列表為空陣列）
+
+/// <summary>專案的它部門協助同仁（原部門可見性之外額外可見此專案者）</summary>
+public sealed record ProjectAssistantDto(
+    Guid    UserId,
+    string  Name,
+    string? DepartmentName,
+    string  Status);
 
 /// <summary>
 /// GET /projects/active 的輕量回應（下拉用）。刻意不含 ContractAmount / BusinessAmount / ReceivedAmount /
@@ -64,7 +72,8 @@ public sealed record CreateProjectRequest(
     decimal? RemainingAmount  = null,
     string?  GoogleDriveUrl   = null,
     IReadOnlyList<ProjectPaymentScheduleRequest>? PaymentSchedules = null,
-    DateTime? AccountingCloseDate = null);
+    DateTime? AccountingCloseDate = null,
+    IReadOnlyList<Guid>? AssistantUserIds = null);   // 它部門協助同仁
 
 public sealed record UpdateProjectRequest(
     string?   Code,
@@ -79,4 +88,5 @@ public sealed record UpdateProjectRequest(
     string?   GoogleDriveUrl,
     IReadOnlyList<ProjectPaymentScheduleRequest>? PaymentSchedules,
     DateTime? AccountingCloseDate      = null,   // null＝不變更
-    bool      ClearAccountingCloseDate = false); // true＝清空關帳時間（帳務功能恢復可選）
+    bool      ClearAccountingCloseDate = false,  // true＝清空關帳時間（帳務功能恢復可選）
+    IReadOnlyList<Guid>? AssistantUserIds = null);   // 它部門協助同仁：null＝不變更、[]＝清空（整批替換）

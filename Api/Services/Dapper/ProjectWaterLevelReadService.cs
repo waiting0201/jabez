@@ -17,23 +17,16 @@ public sealed class ProjectWaterLevelReadService(IDbConnection db) : IProjectWat
     ///   (3) 出差請款已撥分期金額（TravelPaymentRequest 非 draft + Installment.PaidAt IS NOT NULL）
     ///   (4) 已核准出差沖銷 GrandTotal（透過 TravelRequest.ProjectId 回扣專案）
     /// Percentage 在 C# 端計算，避免 SQL 端除零問題（分母為 0 / NULL 時回 null，前端顯示「—」）。
-    /// 套用 CLAUDE.md「部門可見性規則」：可見範圍由 IProjectAccessResolver 決定（Superadmin / CanSeeAll → SeeAll；其他依 CanViewSiblings / CanViewDescendants 旗標聯集）。
+    /// 套用 CLAUDE.md「部門可見性規則」：可見範圍由 IProjectAccessResolver 決定（Superadmin / CanSeeAll → SeeAll；其他依 CanViewSiblings / CanViewDescendants 旗標聯集，另加本人被圈選為它部門協助同仁的專案）。
     /// </summary>
     public async Task<IEnumerable<ProjectWaterLevelDto>> GetAllAsync(ProjectAccessScope scope, int? year = null, string? status = null)
     {
         var param = new DynamicParameters();
         var conditions = new List<string>();
 
-        if (!scope.SeeAll)
-        {
-            if (scope.AllowedDepartmentIds.Count == 0)
-                conditions.Add("1 = 0");
-            else
-            {
-                conditions.Add("p.DepartmentId IN @AllowedDeptIds");
-                param.Add("AllowedDeptIds", scope.AllowedDepartmentIds);
-            }
-        }
+        // 部門範圍 ∪ 它部門協助同仁（單一真相 ProjectAccessScope.ProjectFilterSql）
+        var projectScope = scope.ProjectFilterSql("p", param);
+        if (!string.IsNullOrEmpty(projectScope)) conditions.Add(projectScope);
 
         if (year.HasValue)
         {

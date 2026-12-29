@@ -33,20 +33,13 @@ public sealed class ProjectReadService(IDbConnection db) : IProjectReadService
         "p.Code";
 
     /// <summary>
-    /// 依 scope 組合 WHERE 片段與 Dapper 參數：
-    /// scope.SeeAll=true → 不加條件
-    /// scope.SeeAll=false + AllowedIds 非空 → WHERE p.DepartmentId IN @AllowedIds
-    /// scope.SeeAll=false + AllowedIds 為空 → WHERE 1 = 0（空集合）
+    /// 依 scope 組合 WHERE 片段與 Dapper 參數（單一真相 ProjectAccessScope.ProjectFilterSql）：
+    /// SeeAll → 不加條件；否則 =（p.DepartmentId IN @AllowedDeptIds）OR（本人被圈選為它部門協助同仁）；兩者皆無 → 1 = 0
     /// </summary>
     private static (string clause, DynamicParameters param) BuildScopeFilter(ProjectAccessScope scope)
     {
         var p = new DynamicParameters();
-        if (scope.SeeAll)
-            return ("", p);
-        if (scope.AllowedDepartmentIds.Count == 0)
-            return ("1 = 0", p);
-        p.Add("AllowedDeptIds", scope.AllowedDepartmentIds);
-        return ("p.DepartmentId IN @AllowedDeptIds", p);
+        return (scope.ProjectFilterSql("p", p), p);
     }
 
     public async Task<IEnumerable<ProjectDto>> GetAllAsync(ProjectAccessScope scope)
@@ -130,8 +123,24 @@ public sealed class ProjectReadService(IDbConnection db) : IProjectReadService
         var row = await db.QueryFirstOrDefaultAsync<dynamic>(sql, param);
         if (row is null) return null;
 
-        var schedules = await LoadSchedulesAsync(id);
-        return ToDto(row, schedules);
+        var schedules  = await LoadSchedulesAsync(id);
+        var assistants = await LoadAssistantsAsync(id);
+        return ToDto(row, schedules, assistants);
+    }
+
+    /// <summary>它部門協助同仁（含已離職者，以便管理者看得到並移除）</summary>
+    private async Task<IReadOnlyList<ProjectAssistantDto>> LoadAssistantsAsync(int projectId)
+    {
+        const string sql = """
+            SELECT u.Id AS UserId, u.Name, d.Name AS DepartmentName, u.Status
+            FROM ProjectAssistants pa
+            INNER JOIN Users u ON u.Id = pa.UserId
+            LEFT JOIN Departments d ON d.Id = u.DepartmentId
+            WHERE pa.ProjectId = @ProjectId
+            ORDER BY d.Name, u.Name
+        """;
+        var rows = await db.QueryAsync<ProjectAssistantDto>(sql, new { ProjectId = projectId });
+        return rows.ToList();
     }
 
     private async Task<IReadOnlyList<ProjectPaymentScheduleDto>> LoadSchedulesAsync(int projectId)
@@ -148,7 +157,7 @@ public sealed class ProjectReadService(IDbConnection db) : IProjectReadService
         return rows.ToList();
     }
 
-    private static ProjectDto ToDto(dynamic row, IReadOnlyList<ProjectPaymentScheduleDto>? schedules = null) => new(
+    private static ProjectDto ToDto(dynamic row, IReadOnlyList<ProjectPaymentScheduleDto>? schedules = null, IReadOnlyList<ProjectAssistantDto>? assistants = null) => new(
         (int)row.Id,
         (string)row.Code,
         (string)row.Name,
@@ -164,5 +173,6 @@ public sealed class ProjectReadService(IDbConnection db) : IProjectReadService
         (string?)row.GoogleDriveUrl,
         (DateTime)row.CreatedAt,
         schedules ?? [],
-        (DateTime?)row.AccountingCloseDate);
+        (DateTime?)row.AccountingCloseDate,
+        assistants ?? []);
 }

@@ -161,6 +161,73 @@
               </div>
             </div>
 
+            <!-- 它部門協助同仁：原部門可見性之外，被圈選者也看得到此專案 -->
+            <div class="mb-4">
+              <label class="form-label fw-500">圈選它部門協助同仁（可複選）</label>
+              <div class="text-muted small mb-2">
+                未圈選時維持原本的部門可見規則；被圈選的同仁另外也看得到此專案（申請表單的專案下拉、專案管理、專案水位表，各功能仍依其原有權限）。
+              </div>
+
+              @if (!isReadOnly) {
+                <div class="border border-[--border] rounded p-3 bg-[--bg-surface]">
+                  <div class="flex flex-wrap items-end gap-2 mb-2">
+                    <div class="w-full sm:w-auto">
+                      <label class="form-label small mb-1" for="assistantDept">部門</label>
+                      <select id="assistantDept" class="form-select form-select-sm"
+                              (change)="onPickerDeptChange($any($event.target).value)">
+                        <option value="">全部部門</option>
+                        @for (dept of departments; track dept.id) {
+                          @if (dept.id !== projectDeptId()) {
+                            <option [value]="dept.id">{{ dept.name }}</option>
+                          }
+                        }
+                      </select>
+                    </div>
+                    <div class="w-full sm:w-auto">
+                      <label class="form-label small mb-1" for="assistantSearch">姓名</label>
+                      <input id="assistantSearch" type="text" class="form-control form-control-sm" placeholder="搜尋姓名"
+                             (input)="onPickerSearch($any($event.target).value)">
+                    </div>
+                  </div>
+
+                  @if (assistantCandidates().length) {
+                    <div class="flex flex-wrap gap-2 max-h-48 overflow-y-auto">
+                      @for (u of assistantCandidates(); track u.id) {
+                        <button type="button" class="btn btn-sm"
+                                [class.btn-primary]="isAssistant(u.id)"
+                                [class.btn-outline-secondary]="!isAssistant(u.id)"
+                                (click)="toggleAssistant(u.id)">
+                          {{ u.name }}
+                        </button>
+                      }
+                    </div>
+                  } @else {
+                    <div class="text-secondary small">查無符合的在職員工（專案所屬部門的同仁原本就看得到，不列入）。</div>
+                  }
+                </div>
+              }
+
+              <div class="mt-2 small">
+                <span class="fw-500">已圈選 {{ assistantSelected().length }} 人</span>
+                @if (assistantSelected().length) {
+                  <div class="flex flex-wrap gap-1 mt-1">
+                    @for (u of assistantSelected(); track u.id) {
+                      <span class="badge inline-flex items-center gap-1"
+                            [class.bg-primary-subtle]="!u.inactive" [class.text-primary]="!u.inactive"
+                            [class.bg-secondary-subtle]="u.inactive" [class.text-secondary]="u.inactive">
+                        {{ u.name }}@if (u.deptName) {<span class="opacity-75">｜{{ u.deptName }}</span>}@if (u.inactive) {（已離職）}
+                        @if (!isReadOnly) {
+                          <button type="button" class="border-0 bg-transparent p-0 leading-none"
+                                  [attr.aria-label]="'移除 ' + u.name" title="移除"
+                                  (click)="toggleAssistant(u.id)">×</button>
+                        }
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+
             <div class="mb-0">
               <label class="form-label fw-500">Google Drive 連結 <span class="text-danger">*</span></label>
               <input type="url" class="form-control" formControlName="googleDriveUrl"

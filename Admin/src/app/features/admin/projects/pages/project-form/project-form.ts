@@ -1,4 +1,4 @@
-import {ChangeDetectorRef, Component, inject, OnInit, signal} from '@angular/core';
+import {ChangeDetectorRef, Component, computed, inject, OnInit, signal} from '@angular/core';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {DecimalPipe} from '@angular/common';
 import {FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators} from '@angular/forms';
@@ -8,6 +8,8 @@ import {DEFAULT_ACCOUNTING_CLOSE_TIME, isAccountingClosed, ProjectPaymentSchedul
 import {DepartmentService} from '../../../departments/services/department.service';
 import {Department} from '../../../departments/models/department.model';
 import {AuthService} from '../../../../../core/auth/services/auth.service';
+import {UserService} from '../../../users/services/user.service';
+import {UserLookup} from '../../../users/models/user.model';
 
 import {ScrollIntoViewDirective} from '@shared/directives/scroll-into-view.directive';
 
@@ -24,6 +26,7 @@ export class ProjectForm implements OnInit {
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
   private auth = inject(AuthService);
+  private userService = inject(UserService);
 
   departments: Department[] = [];
   loadingDepts = true;
@@ -38,6 +41,42 @@ export class ProjectForm implements OnInit {
   reservedPercentage = signal<number | null>(null);
   /** 實收金額（自動計算：SUM(schedules.depositAmount)） */
   computedReceivedAmount = signal<number>(0);
+
+  // ── 它部門協助同仁（原部門可見性之外，被圈選者也看得到此專案）──
+  assistantUsers = signal<UserLookup[]>([]);
+  /** 已圈選的使用者 Id */
+  assistantIds = signal<string[]>([]);
+  /** 名單內已離職 / 不在 lookup 者的顯示名稱（取自專案詳情回傳） */
+  private assistantNames = signal<Map<string, string>>(new Map());
+  /** 專案所屬部門（同部門者原本就看得到，不列入候選） */
+  projectDeptId = signal<number | null>(null);
+  pickerDeptId = signal<number | null>(null);
+  pickerSearch = signal('');
+
+  readonly assistantCandidates = computed(() => {
+    const own = this.projectDeptId();
+    const dept = this.pickerDeptId();
+    const q = this.pickerSearch().trim();
+    return this.assistantUsers().filter(u =>
+      u.status === 'active'
+      && (own == null || u.departmentId !== own)
+      && (dept == null || u.departmentId === dept)
+      && (!q || u.name.includes(q)));
+  });
+
+  readonly assistantSelected = computed(() => {
+    const users = new Map(this.assistantUsers().map(u => [u.id, u]));
+    const names = this.assistantNames();
+    return this.assistantIds().map(id => {
+      const u = users.get(id);
+      return {
+        id,
+        name: u?.name ?? names.get(id) ?? '（未知）',
+        deptName: this.deptName(u?.departmentId),
+        inactive: !u || u.status !== 'active',
+      };
+    });
+  });
 
   form = this.fb.group({
     code:            ['', Validators.required],
@@ -91,6 +130,12 @@ export class ProjectForm implements OnInit {
         this.errorMsg.set('載入部門資料失敗。');
       },
     });
+    this.userService.getLookup().subscribe({
+      next: u => this.assistantUsers.set(u ?? []),
+      error: () => {},
+    });
+    this.form.get('departmentId')!.valueChanges.subscribe(v => this.projectDeptId.set(v ?? null));
+
     this.form.get('contractAmount')!.valueChanges.subscribe(val => {
       const computed = val != null && val >= 0 ? Math.round(val * 0.6) : null;
       this.form.get('businessAmount')!.setValue(computed, { emitEvent: false });
@@ -126,6 +171,10 @@ export class ProjectForm implements OnInit {
             accountingCloseTime: p.accountingCloseDate ? p.accountingCloseDate.substring(11, 16) : '',
           });
 
+          this.projectDeptId.set(p.departmentId ?? null);
+          this.assistantIds.set((p.assistants ?? []).map(a => a.userId));
+          this.assistantNames.set(new Map((p.assistants ?? []).map(a => [a.userId, a.name])));
+
           this.schedulesArray.clear();
           const schedules = [...(p.paymentSchedules ?? [])].sort((a, b) => a.periodNo - b.periodNo);
           schedules.forEach(s => this.schedulesArray.push(this.buildScheduleGroup(s)));
@@ -159,6 +208,27 @@ export class ProjectForm implements OnInit {
       const v = c === 'x' ? r : (r & 0x3 | 0x8);
       return v.toString(16);
     });
+  }
+
+  private deptName(id: number | null | undefined): string {
+    return id == null ? '' : (this.departments.find(d => d.id === id)?.name ?? '');
+  }
+
+  isAssistant(userId: string): boolean {
+    return this.assistantIds().includes(userId);
+  }
+
+  toggleAssistant(userId: string) {
+    if (this.isReadOnly) return;
+    this.assistantIds.update(ids => ids.includes(userId) ? ids.filter(x => x !== userId) : [...ids, userId]);
+  }
+
+  onPickerDeptChange(value: string) {
+    this.pickerDeptId.set(value ? +value : null);
+  }
+
+  onPickerSearch(value: string) {
+    this.pickerSearch.set(value);
   }
 
   addSchedule() {
@@ -238,6 +308,7 @@ export class ProjectForm implements OnInit {
       remainingAmount:  v.remainingAmount ?? undefined,
       googleDriveUrl:   v.googleDriveUrl || undefined,
       paymentSchedules: schedules,
+      assistantUserIds: this.assistantIds(),
       // 關帳時間：有值即設定；編輯時清空欄位＝送 clear 旗標（後端 null 代表「不變更」）
       accountingCloseDate:      this.accountingCloseAt() || undefined,
       ...(this.isEdit && !v.accountingCloseDate ? {clearAccountingCloseDate: true} : {}),
