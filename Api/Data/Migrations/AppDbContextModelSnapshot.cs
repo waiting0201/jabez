@@ -1397,6 +1397,10 @@ namespace Jabez.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BusinessTripLocation")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<double?>("ClockInLatitude")
                         .HasColumnType("float");
 

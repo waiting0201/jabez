@@ -23,7 +23,7 @@ public sealed class AttendanceReadService(IDbConnection db) : IAttendanceReadSer
                a.IsClockInAuto, a.IsClockOutAuto,
                a.OvertimeStartTime, a.OvertimeStartLatitude, a.OvertimeStartLongitude,
                a.OvertimeEndTime, a.OvertimeEndLatitude, a.OvertimeEndLongitude,
-               a.OvertimeRequestId, a.CreatedAt, a.IsBusinessTrip, a.Remark,
+               a.OvertimeRequestId, a.CreatedAt, a.IsBusinessTrip, a.BusinessTripLocation, a.Remark,
                a.IsManuallyAdjusted, a.LastAdjustedAt, adj.Name AS AdjustedByName,
                a.IsLate, a.IsEarlyLeave, a.LateReason, a.ClockOutReason,
                otr.RequestKind AS OvertimeRequestKind,
@@ -184,7 +184,7 @@ public sealed class AttendanceReadService(IDbConnection db) : IAttendanceReadSer
                    ClockOutTime, ClockOutLatitude, ClockOutLongitude,
                    OvertimeStartTime, OvertimeStartLatitude, OvertimeStartLongitude,
                    OvertimeEndTime,   OvertimeEndLatitude,   OvertimeEndLongitude,
-                   OvertimeRequestId, IsBusinessTrip
+                   OvertimeRequestId, IsBusinessTrip, BusinessTripLocation
             FROM AttendanceRecords
             WHERE UserId = @UserId AND RecordDate = @Today
             """;
@@ -215,7 +215,7 @@ public sealed class AttendanceReadService(IDbConnection db) : IAttendanceReadSer
                    ClockOutTime, ClockOutLatitude, ClockOutLongitude,
                    OvertimeStartTime, OvertimeStartLatitude, OvertimeStartLongitude,
                    OvertimeEndTime,   OvertimeEndLatitude,   OvertimeEndLongitude,
-                   OvertimeRequestId, IsBusinessTrip
+                   OvertimeRequestId, IsBusinessTrip, BusinessTripLocation
             FROM AttendanceRecords
             WHERE UserId = @UserId AND RecordDate = @Day
               AND OvertimeStartTime IS NOT NULL AND OvertimeEndTime IS NULL
@@ -287,6 +287,7 @@ public sealed class AttendanceReadService(IDbConnection db) : IAttendanceReadSer
             null,   // LeaveEndDate
             // 具名參數跳過 LeaveHours / Leaves（由 AttendanceLeaveMerger 事後以 with { } 補上）
             IsBusinessTrip: (bool)row.IsBusinessTrip,
+            BusinessTripLocation: (string?)row.BusinessTripLocation,
             Remark:         (string?)row.Remark,
             IsClockInAuto:  (bool)row.IsClockInAuto,
             IsManuallyAdjusted: (bool)row.IsManuallyAdjusted,
@@ -378,7 +379,8 @@ public sealed class AttendanceReadService(IDbConnection db) : IAttendanceReadSer
             (double?)row.OvertimeEndLongitude,
             (int?)row.OvertimeRequestId,
             Array.Empty<ActiveLeaveDto>(),
-            IsBusinessTrip: (bool)row.IsBusinessTrip);
+            IsBusinessTrip: (bool)row.IsBusinessTrip,
+            BusinessTripLocation: (string?)row.BusinessTripLocation);
 
     private static ActiveLeaveDto MapActiveLeaveRow(dynamic row) =>
         new(

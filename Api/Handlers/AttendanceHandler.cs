@@ -38,6 +38,7 @@ public sealed class AttendanceHandler(
 {
     /// <summary>備註欄長度上限（與 AttendanceRecordConfiguration 的 HasMaxLength(500) 同步）</summary>
     private const int RemarkMaxLength = 500;
+    private const int BusinessTripLocationMaxLength = 100;
 
     /// <summary>
     /// 出缺勤列表：回傳「打卡紀錄 ∪ 當日請假日」的合併結果（見 <see cref="AttendanceLeaveMerger"/>）。
@@ -240,7 +241,7 @@ public sealed class AttendanceHandler(
         record.ClockInLatitude   = body.Latitude;
         record.ClockInLongitude  = body.Longitude;
         record.IsClockInAuto     = false;   // 本人打卡
-        record.IsBusinessTrip    = body.IsBusinessTrip;
+        ApplyBusinessTrip(record, body);
         record.LateReason        = TrimReason(body.Reason);
         RefreshExceptionFlags(record, ctx);
 
@@ -302,7 +303,7 @@ public sealed class AttendanceHandler(
         record.ClockOutLatitude   = body.Latitude;
         record.ClockOutLongitude  = body.Longitude;
         record.IsClockOutAuto     = false;   // 本人打卡
-        record.IsBusinessTrip     = body.IsBusinessTrip;
+        ApplyBusinessTrip(record, body);
         RefreshExceptionFlags(record, ctx, kind);
         record.ClockOutReason     = TrimReason(body.Reason);
 
@@ -514,7 +515,7 @@ public sealed class AttendanceHandler(
         record.OvertimeStartLatitude   = body.Latitude;
         record.OvertimeStartLongitude  = body.Longitude;
         record.OvertimeRequestId       = body.OvertimeRequestId;
-        record.IsBusinessTrip          = body.IsBusinessTrip;
+        ApplyBusinessTrip(record, body);
 
         await db.SaveChangesAsync();
 
@@ -561,7 +562,7 @@ public sealed class AttendanceHandler(
         record.OvertimeEndLongitude  = body.Longitude;
         // 跨日補打（carriedOver）不動前一天的出差旗標 —— 那是前一天的整日屬性。
         if (!carriedOver)
-            record.IsBusinessTrip = body.IsBusinessTrip;
+            ApplyBusinessTrip(record, body);
 
         // 加班給付依實際打卡結算（2026-10 防灌工時）：min(核准時數, 開始～結束)。
         // 舊單（SettledHours 為 null）與未核准的單不處理，見 OvertimeSettlementService。
@@ -971,6 +972,32 @@ public sealed class AttendanceHandler(
 
         if (clockOutKind is { } kind)
             record.IsEarlyLeave = kind == ClockOutKind.Early;
+    }
+
+    /// <summary>
+    /// 本人打卡時寫入出差旗標與出差地（四個打卡動作共用）。旗標以送出的值覆寫；
+    /// **勾出差時出差地必填**（2026-12-29）：有送就覆寫，未帶欄位（舊版前端快取）沿用當日既有值，
+    /// 兩者皆空 → 400；取消出差則清空。須在 SaveChanges 之前呼叫（擋下時整筆打卡不成立）。
+    /// </summary>
+    private static void ApplyBusinessTrip(AttendanceRecord record, ClockActionRequest body)
+    {
+        if (!body.IsBusinessTrip)
+        {
+            record.IsBusinessTrip       = false;
+            record.BusinessTripLocation = null;
+            return;
+        }
+
+        var loc = body.BusinessTripLocation is null
+            ? record.BusinessTripLocation
+            : body.BusinessTripLocation.Trim();
+        if (string.IsNullOrWhiteSpace(loc))
+            throw AppException.BadRequest(body.BusinessTripLocation is null
+                ? "已勾選出差，請填寫出差地（若看不到出差地欄位，請重新整理頁面）。"
+                : "已勾選出差，請填寫出差地。");
+
+        record.IsBusinessTrip       = true;
+        record.BusinessTripLocation = loc[..Math.Min(loc.Length, BusinessTripLocationMaxLength)];
     }
 
     /// <summary>打卡原因（遲到／早退／逾時）正規化：空白存 null、上限 500 字。</summary>

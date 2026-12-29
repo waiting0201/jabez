@@ -156,10 +156,23 @@
           <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="isBusinessTrip"
                    [checked]="isBusinessTrip()"
-                   (change)="isBusinessTrip.set($any($event.target).checked)">
+                   (change)="isBusinessTrip.set($any($event.target).checked); businessTripLocationInvalid.set(false)">
             <label class="form-check-label" for="isBusinessTrip">出差（在外辦公）</label>
           </div>
-          <div class="text-muted small mb-3">勾選後打卡，該日出缺勤紀錄會標示「出差」</div>
+          @if (isBusinessTrip()) {
+            <div class="mb-2">
+              <label class="form-label fw-500" for="businessTripLocation">出差地 <span style="color: var(--red)">*</span></label>
+              <input type="text" class="form-control" id="businessTripLocation" maxlength="100"
+                     placeholder="例：台中客戶端、花蓮豐濱活動現場"
+                     [class.is-invalid]="businessTripLocationInvalid()"
+                     [value]="businessTripLocation()"
+                     (input)="businessTripLocation.set($any($event.target).value); businessTripLocationInvalid.set(false)">
+              @if (businessTripLocationInvalid()) {
+                <div class="invalid-feedback">已勾選出差，請填寫出差地</div>
+              }
+            </div>
+          }
+          <div class="text-muted small mb-3">勾選後打卡，該日出缺勤紀錄會標示「出差」{{ isBusinessTrip() ? '與出差地，供主管判斷' : '' }}</div>
 
           <div class="row g-3">
             <!-- Clock In -->

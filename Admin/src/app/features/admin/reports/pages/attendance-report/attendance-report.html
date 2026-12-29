@@ -100,6 +100,9 @@
                   @if (row.isBusinessTrip) {
                     <span class="badge bg-info-subtle text-info ms-1"
                           title="打卡時勾選為出差">出差</span>
+                    @if (row.businessTripLocation) {
+                      <div class="small text-muted mt-1">出差地：{{ row.businessTripLocation }}</div>
+                    }
                   }
                   @if (row.disasterLabel) {
                     <span class="badge ms-1" [class]="row.disasterIsPaid === false ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis'"

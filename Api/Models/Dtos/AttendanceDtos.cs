@@ -88,7 +88,9 @@ public sealed record AttendanceRecordDto(
     /// 加班時數只認已核准的加班單 —— 有加班起訖但不是 approved 時，出缺勤清單提示「不計時數」（主管補填的加班起訖不會自動成為加班）。
     /// 虛擬列（請假 / 缺勤 / 颱風假）恆為 null
     /// </summary>
-    string?   OvertimeRequestStatus = null);
+    string?   OvertimeRequestStatus = null,
+    /// <summary>出差地（打卡勾出差時本人填寫，必填）；未出差、2026-12-29 前的紀錄或虛擬列為 null</summary>
+    string?   BusinessTripLocation = null);
 
 /// <summary>
 /// 加班超時認定（2026-11）：新制已核准加班單的加班打卡時數超過申請時數時帶回。
@@ -165,6 +167,8 @@ public sealed record TodayAttendanceDto(
     DateTime? OvertimeStartNotBefore = null,
     /// <summary>該日已被標記為出差，供打卡頁的勾選框帶回既有狀態</summary>
     bool IsBusinessTrip = false,
+    /// <summary>該日已填的出差地，供打卡頁的輸入框帶回既有值</summary>
+    string? BusinessTripLocation = null,
 
     // ── 四週彈性工時（切換日之前一律為預設值，前端據此維持舊行為）──────────
     /// <summary>四週彈性工時是否已對今日生效。false 時前端不顯示確認對話框、不判早退逾時。</summary>
@@ -254,6 +258,8 @@ public sealed record ClockActionRequest(
     int?    OvertimeRequestId = null,
     /// <summary>本次打卡為出差：四個打卡動作皆以此值覆寫當日的 AttendanceRecord.IsBusinessTrip</summary>
     bool    IsBusinessTrip = false,
+    /// <summary>出差地（IsBusinessTrip = true 時必填，上限 100 字）；未帶（舊版前端）則沿用當日既有值，兩者皆空回 400</summary>
+    string? BusinessTripLocation = null,
     /// <summary>
     /// 下班打卡的早退／逾時原因（四週彈性工時）。
     /// 早退或逾時且**非出差**時為必填，否則後端回 400；出差當日可填可不填。
