@@ -35,6 +35,17 @@ export interface Project {
   clearAccountingCloseDate?: boolean;
   createdAt: Date;
   paymentSchedules?: ProjectPaymentSchedule[];
+  /** 它部門協助同仁（僅單筆詳情帶回）：原部門可見性之外，額外看得到此專案的人 */
+  assistants?: ProjectAssistant[];
+  /** 僅新增 / 更新用：它部門協助同仁整批替換（未帶＝不變更） */
+  assistantUserIds?: string[];
+}
+
+export interface ProjectAssistant {
+  userId: string;
+  name: string;
+  departmentName?: string | null;
+  status: string;
 }
 
 /** 未填時間時的預設關帳時分（當天整天可用） */

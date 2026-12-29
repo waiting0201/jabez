@@ -92,6 +92,8 @@ public sealed class ProjectHandler(AppDbContext db, IProjectReadService reader, 
         if (ValidateRemainingAmount(body.RemainingAmount, body.ContractAmount) is { } createErr)
             return new BadRequestObjectResult(ApiResponse.Fail(createErr));
 
+        var createAssistants = await NormalizeAssistantIdsAsync(body.AssistantUserIds, existing: []);
+
         var project = new Project
         {
             Code            = body.Code.Trim(),
@@ -114,6 +116,8 @@ public sealed class ProjectHandler(AppDbContext db, IProjectReadService reader, 
                 .Select((s, idx) => BuildSchedule(s, idx + 1))
                 .ToList();
         }
+
+        project.Assistants = createAssistants.Select(uid => new ProjectAssistant { UserId = uid }).ToList();
 
         db.Projects.Add(project);
         await db.SaveChangesAsync();
@@ -173,6 +177,18 @@ public sealed class ProjectHandler(AppDbContext db, IProjectReadService reader, 
         if (body.ClearAccountingCloseDate)            project.AccountingCloseDate = null;
         else if (body.AccountingCloseDate.HasValue)   project.AccountingCloseDate = ProjectAccountingClose.ToMinute(body.AccountingCloseDate.Value);
 
+        // 它部門協助同仁：整批替換（null＝不變更）
+        if (body.AssistantUserIds is not null)
+        {
+            var current = await db.ProjectAssistants.Where(a => a.ProjectId == intId).ToListAsync();
+            var keep = await NormalizeAssistantIdsAsync(body.AssistantUserIds, current.Select(a => a.UserId).ToHashSet());
+            var keepSet = keep.ToHashSet();
+            db.ProjectAssistants.RemoveRange(current.Where(a => !keepSet.Contains(a.UserId)));
+            var currentSet = current.Select(a => a.UserId).ToHashSet();
+            foreach (var uid in keep.Where(u => !currentSet.Contains(u)))
+                db.ProjectAssistants.Add(new ProjectAssistant { ProjectId = intId, UserId = uid });
+        }
+
         // 請款期別明細：全量 Replace（刪除舊資料後依 payload 重建）
         if (body.PaymentSchedules is not null)
         {
@@ -223,6 +239,26 @@ public sealed class ProjectHandler(AppDbContext db, IProjectReadService reader, 
         await db.SaveChangesAsync();
 
         return new OkObjectResult(ApiResponse.Ok($"Project '{id}' deleted."));
+    }
+
+    /// <summary>
+    /// 它部門協助同仁去重與驗證：須為既有、非 Superadmin 的使用者；新加入者須在職
+    /// （已在名單中的離職者允許保留，讓管理者不會因此存不回去）。不合法回 400。
+    /// </summary>
+    private async Task<List<Guid>> NormalizeAssistantIdsAsync(IReadOnlyList<Guid>? ids, HashSet<Guid> existing)
+    {
+        if (ids is null || ids.Count == 0) return [];
+        var distinct = ids.Where(g => g != Guid.Empty).Distinct().ToList();
+        var users = await db.Users.AsNoTracking()
+            .Where(u => distinct.Contains(u.Id))
+            .Select(u => new { u.Id, u.Name, u.Status, u.IsSuperAdmin })
+            .ToListAsync();
+        if (users.Count != distinct.Count || users.Any(u => u.IsSuperAdmin))
+            throw AppException.BadRequest("協助同仁名單含不存在的使用者。");
+        var inactive = users.Where(u => u.Status != "active" && !existing.Contains(u.Id)).Select(u => u.Name).ToList();
+        if (inactive.Count > 0)
+            throw AppException.BadRequest($"協助同仁須為在職員工：{string.Join("、", inactive)}。");
+        return distinct;
     }
 
     /// <summary>剩餘金額驗證：負值或大於契約金額皆視為無效。回傳錯誤訊息（null = 通過）</summary>

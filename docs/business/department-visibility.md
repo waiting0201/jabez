@@ -13,6 +13,18 @@
 | 1 | Superadmin | 全部 |
 | 2 | `Department.CanSeeAll = true` 的部門成員 | 全部 |
 | 3 | 一般員工 | 自己部門；若 `CanViewSiblings = true` 加同 ParentId 兄弟部門；若 `CanViewDescendants = true` 加所有遞迴下層子部門；若 `CanViewParent = true` 加直接父部門（不遞迴祖先） |
+| ＋ | **專案的「它部門協助同仁」**（2026-12-29，僅專案類過濾） | 在上列結果之外，**額外**看得到自己被圈選協助的專案 |
+
+## 它部門協助同仁（2026-12-29）
+
+專案管理的編輯頁可「圈選它部門協助同仁（可複選）」，存子表 `ProjectAssistants`（`ProjectId` + `UserId`，唯一索引；刪專案 Cascade、刪使用者由 `UserHandler.DeleteAsync` 清洗）。
+
+- **未圈選＝原規範完全不變**；被圈選者＝原規範 ∪ 該專案。
+- **只作用於過濾鍵 `Project.DepartmentId` 的端點**：`/projects/active`（申請表單下拉）、`/projects`、`/projects/{id}`、`/reports/project-water-level`；員工 / 申請人類報表（`User.DepartmentId`）不受影響。
+- 只解決「看得到這個專案」；各頁仍依原有權限碼（`projects:read`、`reports-project-water-level:read` 等）進入，總水位欄仍需 `reports-project-water-level:total`。
+- 判定單一真相：`ProjectAccessScope.ProjectFilterSql(alias, param)` ＝ `(p.DepartmentId IN @AllowedDeptIds OR EXISTS (ProjectAssistants … UserId = @ScopeUserId))`；`ProjectAccessResolver` 非 SeeAll 時在 scope 帶回本人 `UserId`（JWT `sub`）。無部門的使用者也看得到被圈選的專案。
+- 名單驗證：須為既有、非 Superadmin 的使用者；新加入者須在職（已在名單中的離職者可保留，畫面標「已離職」）。前端候選清單排除專案所屬部門的同仁（原本就看得到）。
+- API：`POST /projects`、`PATCH /projects/{id}` 帶 `assistantUserIds`（Guid[]；更新時 `null`＝不變更、`[]`＝清空，整批替換）；`GET /projects/{id}` 回 `assistants[]`（`userId / name / departmentName / status`），列表為空陣列。
 
 > **設計決策（CanSeeAll）**：原本 Rule 2 以寫死的 `DepartmentCodes.FinancialAndAbove`（`AC` / `FIN` / `Jabez HQ` / `CEO`）字串集合判定，2026-04 改為由 `Department.CanSeeAll` 旗標驅動，避免部門代碼變動時必須改程式重新部署。Migration `AddDepartmentVisibilityFlags` 已對既有 4 個財務 / 管理 / 總監部門 seed `CanSeeAll = 1`，行為不變。`DepartmentCodes.FinancialAndAbove` 常數**保留**供「撥款 / 退款 / 結案 / 批次核准」等業務操作權限使用（與可見性 SeeAll 屬不同概念）。
 >

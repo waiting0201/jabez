@@ -1362,7 +1362,9 @@ Superadmin，只有 Create 沒有）。
 | 2 | `Department.CanSeeAll = true` 部門成員 | 全部 |
 | 3 | 一般員工 | 自己部門；可選擴展：`CanViewSiblings` / `CanViewDescendants` / `CanViewParent` |
 
-實作於 [Api/Services/ProjectAccessResolver.cs](../Api/Services/ProjectAccessResolver.cs)，提供 `Task<ProjectAccessScope> ResolveAsync()`，回傳 `(SeeAll bool, AllowedDepartmentIds int[])`。
+實作於 [Api/Services/ProjectAccessResolver.cs](../Api/Services/ProjectAccessResolver.cs)，提供 `Task<ProjectAccessScope> ResolveAsync()`，回傳 `(SeeAll bool, AllowedDepartmentIds int[], UserId Guid?)`。
+
+**專案類過濾一律走 `scope.ProjectFilterSql("p", param)`**（2026-12-29）：除部門範圍外併入「它部門協助同仁」`EXISTS (ProjectAssistants …)`，ProjectReadService / ProjectWaterLevelReadService 共用；新增以 `Project.DepartmentId` 過濾的查詢時**不可自己手寫 `p.DepartmentId IN @AllowedDeptIds`**，否則被圈選的協助同仁會看不到。`UserId` 對員工 / 申請人類過濾（`u.DepartmentId`）無意義，一律忽略。
 
 **使用方式**：
 ```csharp

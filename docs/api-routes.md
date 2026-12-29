@@ -104,6 +104,7 @@
 | PUT/PATCH | `/projects/{id}` 關帳日 | body `accountingCloseDate`（yyyy-MM-ddTHH:mm:ss 台北時間、秒數捨去，null＝不變更）＋ `clearAccountingCloseDate: true`（清空，帳務功能恢復）；建立時亦可帶 `accountingCloseDate`；`ProjectDto` 回 `accountingCloseDate` |
 | GET | `/projects/active` | 未結案專案下拉（輕量端點，免 `projects:read`；回 **`ProjectLookupDto`** `{id, code, name, status, departmentId, departmentName}`，不含合約 / 業務 / 已收 / 剩餘金額與雲端硬碟連結）；預設依部門可見範圍過濾，帶 `?all=true` 不過濾（加班申請跨部門支援用）。**關帳日（2026-11-25）**：不帶 `all`（帳務類申請表單）時排除已過關帳時間的專案（精確到分）；`?all=true`（加班 / 下班打卡工時佔比 / 工時總表）不受影響 |
 | GET/PUT/PATCH/DELETE | `/projects/{id}` | 專案 CRUD |
+| POST / PATCH | `/projects`、`/projects/{id}` 協助同仁 | **它部門協助同仁（2026-12-29）**：body `assistantUserIds`（Guid[]；更新時 null＝不變更、[]＝清空，整批替換；不存在 / Superadmin / 新加入的離職者回 400）；`GET /projects/{id}` 回 `assistants[]`。被圈選者在部門可見性之外額外看得到該專案（`/projects/active`、`/projects`、`/projects/{id}`、`/reports/project-water-level`），見 [department-visibility.md](business/department-visibility.md#它部門協助同仁2026-12-29) |
 
 ## 請款 / 請假 / 出差 / 加班 / 預支申請
 
